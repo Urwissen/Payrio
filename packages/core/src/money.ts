@@ -51,8 +51,22 @@ export function splitEvenly(amount: Cents, parts: number): Cents[] {
   return allocate(amount, Array.from({ length: parts }, () => 1));
 }
 
+let currentCurrency = "EUR";
+
+/** Sets the process-wide currency (ISO 4217, e.g. EUR or GEL). */
+export function setCurrency(code: string) {
+  currentCurrency = code.toUpperCase();
+}
+export const currency = () => currentCurrency;
+
+/** Formats cents in the configured currency. */
+export function formatMoney(cents: Cents, locale = "de-DE", code = currentCurrency): string {
+  return new Intl.NumberFormat(locale, { style: "currency", currency: code }).format(cents / 100);
+}
+
+/** Kept for compatibility: formats in the configured currency (EUR by default). */
 export function formatEUR(cents: Cents, locale = "de-DE"): string {
-  return new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(cents / 100);
+  return formatMoney(cents, locale);
 }
 
 /** "12,50" oder "12.50" → 1250 */

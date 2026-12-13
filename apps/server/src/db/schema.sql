@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS locations (
   vat_id TEXT, tax_number TEXT,
   service_charge_percent REAL DEFAULT 0,
   opening_hours_json TEXT DEFAULT '{}',
+  -- table pacing: max covers starting per 15 minute slot (0 = unlimited) and max online orders per 15 minutes
+  pacing_covers INTEGER NOT NULL DEFAULT 0,
+  pacing_online_orders INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -154,6 +157,14 @@ CREATE TABLE IF NOT EXISTS products (
   attributes_json TEXT NOT NULL DEFAULT '{}',
   tags_json TEXT NOT NULL DEFAULT '[]',
   available_online INTEGER NOT NULL DEFAULT 1,
+  -- web shop: SEO, images, shipping weight, pre-orders and subscriptions
+  slug TEXT,
+  seo_title TEXT,
+  seo_description TEXT,
+  images_json TEXT NOT NULL DEFAULT '[]',
+  weight_grams INTEGER,
+  available_from TEXT,
+  subscription INTEGER NOT NULL DEFAULT 0,
   sold_out INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   sort INTEGER DEFAULT 0,
@@ -387,7 +398,9 @@ CREATE TABLE IF NOT EXISTS reservations (
   duration_minutes INTEGER NOT NULL DEFAULT 120,
   table_ids_json TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'booked' CHECK (status IN ('booked', 'confirmed', 'arrived', 'seated', 'completed', 'cancelled', 'no_show', 'waitlist')),
-  source TEXT NOT NULL DEFAULT 'pos' CHECK (source IN ('pos', 'online', 'phone', 'walk_in')),
+  source TEXT NOT NULL DEFAULT 'pos' CHECK (source IN ('pos', 'online', 'phone', 'walk_in', 'google')),
+  reminder_sent_at TEXT,
+  external_ref TEXT,
   deposit INTEGER DEFAULT 0,
   notes TEXT,
   tags_json TEXT NOT NULL DEFAULT '[]',
@@ -455,9 +468,10 @@ CREATE TABLE IF NOT EXISTS orders (
   number INTEGER NOT NULL,
   location_id TEXT NOT NULL REFERENCES locations(id),
   register_id TEXT REFERENCES registers(id),
-  type TEXT NOT NULL DEFAULT 'dine_in' CHECK (type IN ('dine_in', 'takeaway', 'delivery', 'retail', 'online')),
+  type TEXT NOT NULL DEFAULT 'dine_in' CHECK (type IN ('dine_in', 'takeaway', 'delivery', 'retail', 'online', 'shipping')),
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'parked', 'paid', 'cancelled', 'refunded', 'partially_refunded')),
-  source TEXT NOT NULL DEFAULT 'pos' CHECK (source IN ('pos', 'qr', 'online', 'kiosk')),
+  -- pos, qr, online (own shop), kiosk, delivery platforms, external web shops, Google, public API
+  source TEXT NOT NULL DEFAULT 'pos' CHECK (source IN ('pos', 'qr', 'online', 'kiosk', 'phone', 'wolt', 'glovo', 'bolt', 'uber_eats', 'lieferando', 'shopify', 'woocommerce', 'shopware', 'external_shop', 'google', 'api')),
   table_id TEXT REFERENCES tables(id),
   guests INTEGER DEFAULT 1,
   name TEXT,
@@ -481,6 +495,15 @@ CREATE TABLE IF NOT EXISTS orders (
   tse_tx_number INTEGER,
   pickup_at TEXT,
   delivery_address TEXT,
+  -- reference of the order on an external platform (delivery app, web shop)
+  external_ref TEXT,
+  -- layaway (Anzahlung): partially paid order kept open until the balance is paid
+  layaway INTEGER NOT NULL DEFAULT 0,
+  due_date TEXT,
+  -- pre-orders: items not yet in stock, fulfilled from this date
+  preorder INTEGER NOT NULL DEFAULT 0,
+  customer_email TEXT,
+  customer_phone TEXT,
   training INTEGER NOT NULL DEFAULT 0,
   opened_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   closed_at TEXT,
@@ -522,7 +545,9 @@ CREATE INDEX IF NOT EXISTS idx_order_lines_order ON order_lines(order_id);
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES orders(id),
-  method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'gift_card', 'loyalty', 'house_account', 'voucher', 'mobile', 'other')),
+  -- online: web checkout (Stripe), crypto: BTCPay/Coinbase, platform: collected by a delivery platform or external shop
+  method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'gift_card', 'loyalty', 'house_account', 'voucher', 'mobile', 'online', 'crypto', 'platform', 'other')),
+  provider TEXT,
   amount INTEGER NOT NULL,
   tip INTEGER NOT NULL DEFAULT 0,
   tendered INTEGER,
@@ -650,4 +675,400 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE TABLE IF NOT EXISTS counters (
   name TEXT PRIMARY KEY,
   value INTEGER NOT NULL DEFAULT 0
+);
+
+-- ===========================================================================
+-- Extensions: online payments, delivery platforms, RS.ge, retail workflows,
+-- tasks, messaging, marketing, reporting, integrations
+-- ===========================================================================
+
+-- Online payments (pay at table, web shop, payment links, crypto) ------------
+CREATE TABLE IF NOT EXISTS online_payments (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id),
+  provider TEXT NOT NULL CHECK (provider IN ('stripe', 'btcpay', 'coinbase', 'simulator')),
+  kind TEXT NOT NULL DEFAULT 'link' CHECK (kind IN ('table', 'shop', 'link', 'pos', 'subscription')),
+  method TEXT NOT NULL DEFAULT 'online' CHECK (method IN ('online', 'crypto')),
+  provider_ref TEXT,
+  checkout_url TEXT,
+  amount INTEGER NOT NULL,
+  tip INTEGER NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  -- split pay: the order lines (and quantities) this payment covers, or null for an amount share
+  lines_json TEXT,
+  payer_name TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'expired', 'cancelled', 'refunded')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  paid_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_online_payments_order ON online_payments(order_id);
+CREATE INDEX IF NOT EXISTS idx_online_payments_ref ON online_payments(provider, provider_ref);
+
+-- Delivery platforms (Wolt, Glovo, Bolt Food, Uber Eats, Lieferando) ----------
+CREATE TABLE IF NOT EXISTS delivery_connections (
+  id TEXT PRIMARY KEY,
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  platform TEXT NOT NULL CHECK (platform IN ('wolt', 'glovo', 'bolt', 'uber_eats', 'lieferando')),
+  external_store_id TEXT NOT NULL,
+  credentials_json TEXT NOT NULL DEFAULT '{}',
+  auto_accept INTEGER NOT NULL DEFAULT 1,
+  prep_minutes INTEGER NOT NULL DEFAULT 20,
+  active INTEGER NOT NULL DEFAULT 1,
+  menu_synced_at TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (platform, external_store_id)
+);
+
+CREATE TABLE IF NOT EXISTS delivery_orders (
+  id TEXT PRIMARY KEY,
+  connection_id TEXT NOT NULL REFERENCES delivery_connections(id),
+  platform TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  order_id TEXT REFERENCES orders(id),
+  status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'accepted', 'rejected', 'ready', 'picked_up', 'delivered', 'cancelled', 'failed')),
+  raw_json TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (platform, external_id)
+);
+
+-- RS.ge (Georgian Revenue Service) waybills ---------------------------------
+CREATE TABLE IF NOT EXISTS waybills (
+  id TEXT PRIMARY KEY,
+  rs_id TEXT UNIQUE,
+  direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+  number TEXT,
+  type INTEGER,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'saved', 'active', 'completed', 'closed', 'confirmed', 'rejected', 'deleted', 'error')),
+  seller_tin TEXT, seller_name TEXT,
+  buyer_tin TEXT, buyer_name TEXT,
+  start_address TEXT, end_address TEXT,
+  driver_tin TEXT, car_number TEXT,
+  amount INTEGER NOT NULL DEFAULT 0,
+  lines_json TEXT NOT NULL DEFAULT '[]',
+  location_id TEXT REFERENCES locations(id),
+  purchase_order_id TEXT,
+  order_id TEXT,
+  stock_booked INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  rs_created_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Web shop: customer accounts, carts, shipments, subscriptions ---------------
+CREATE TABLE IF NOT EXISTS customer_accounts (
+  customer_id TEXT PRIMARY KEY REFERENCES customers(id),
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  last_login_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS carts (
+  id TEXT PRIMARY KEY,
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  customer_id TEXT REFERENCES customers(id),
+  email TEXT,
+  items_json TEXT NOT NULL DEFAULT '[]',
+  total INTEGER NOT NULL DEFAULT 0,
+  order_id TEXT,
+  reminded_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS shipments (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id),
+  carrier TEXT,
+  service TEXT,
+  tracking_number TEXT,
+  tracking_url TEXT,
+  label_url TEXT,
+  address_json TEXT NOT NULL DEFAULT '{}',
+  weight_grams INTEGER,
+  cost INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'label_created', 'shipped', 'delivered', 'returned', 'cancelled')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  shipped_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  items_json TEXT NOT NULL,
+  interval TEXT NOT NULL CHECK (interval IN ('week', 'month', 'quarter')),
+  fulfillment TEXT NOT NULL DEFAULT 'shipping' CHECK (fulfillment IN ('shipping', 'pickup')),
+  address_json TEXT,
+  next_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'cancelled')),
+  last_order_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Retail workflows ----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS quotes (
+  id TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  customer_id TEXT REFERENCES customers(id),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'accepted', 'declined', 'expired', 'converted')),
+  valid_until TEXT,
+  lines_json TEXT NOT NULL DEFAULT '[]',
+  discount_json TEXT,
+  subtotal INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  taxes_json TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  order_id TEXT,
+  employee_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS special_orders (
+  id TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  customer_id TEXT REFERENCES customers(id),
+  product_id TEXT REFERENCES products(id),
+  description TEXT,
+  quantity REAL NOT NULL DEFAULT 1,
+  unit_price INTEGER,
+  supplier_id TEXT,
+  status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'ordered', 'received', 'notified', 'completed', 'cancelled')),
+  deposit_order_id TEXT,
+  purchase_order_id TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS service_orders (
+  id TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  customer_id TEXT REFERENCES customers(id),
+  item_description TEXT NOT NULL,
+  serial TEXT,
+  problem TEXT,
+  status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'diagnosing', 'waiting_approval', 'waiting_parts', 'in_progress', 'ready', 'picked_up', 'cancelled')),
+  estimate INTEGER,
+  -- labour and parts: [{ productId?, description, quantity, unitPrice }]
+  lines_json TEXT NOT NULL DEFAULT '[]',
+  technician_id TEXT REFERENCES employees(id),
+  due_at TEXT,
+  deposit_order_id TEXT,
+  order_id TEXT,
+  history_json TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS supplier_returns (
+  id TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,
+  supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'credited', 'cancelled')),
+  reason TEXT,
+  -- [{ productId, quantity, unitCost, serial? }]
+  lines_json TEXT NOT NULL DEFAULT '[]',
+  credit_amount INTEGER,
+  employee_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  sent_at TEXT
+);
+
+-- Supplier documents read with AI (invoices, delivery notes, order confirmations)
+CREATE TABLE IF NOT EXISTS document_imports (
+  id TEXT PRIMARY KEY,
+  file_name TEXT,
+  media_type TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'extracted', 'applied', 'failed')),
+  extracted_json TEXT,
+  supplier_id TEXT,
+  location_id TEXT,
+  purchase_order_id TEXT,
+  error TEXT,
+  employee_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Tasks and checklists ------------------------------------------------------
+CREATE TABLE IF NOT EXISTS task_lists (
+  id TEXT PRIMARY KEY,
+  location_id TEXT REFERENCES locations(id),
+  name TEXT NOT NULL,
+  role_id TEXT,
+  -- items: [{ id, text, proof: 'none'|'photo'|'signature'|'number' }]
+  items_json TEXT NOT NULL DEFAULT '[]',
+  -- schedule: { days: [0..6], time: 'HH:MM' } or null for on demand
+  schedule_json TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS task_runs (
+  id TEXT PRIMARY KEY,
+  list_id TEXT NOT NULL REFERENCES task_lists(id),
+  location_id TEXT,
+  due_at TEXT NOT NULL,
+  assigned_to TEXT REFERENCES employees(id),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'overdue')),
+  -- [{ itemId, doneBy, doneAt, proof }]
+  results_json TEXT NOT NULL DEFAULT '[]',
+  completed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Outgoing e-mail and SMS ---------------------------------------------------
+CREATE TABLE IF NOT EXISTS messages_outbox (
+  id TEXT PRIMARY KEY,
+  channel TEXT NOT NULL CHECK (channel IN ('email', 'sms')),
+  recipient TEXT NOT NULL,
+  subject TEXT,
+  body TEXT NOT NULL,
+  html TEXT,
+  attachments_json TEXT,
+  purpose TEXT,
+  reference_id TEXT,
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed', 'logged')),
+  error TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_status ON messages_outbox(status);
+
+-- Marketing -----------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS customer_segments (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  -- { tags?: string[], minSpend?, maxSpend?, minVisits?, lastVisitBeforeDays?, lastVisitWithinDays?, birthdayInDays?, tier?, optInOnly? }
+  rules_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS campaigns (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('email', 'sms')),
+  segment_id TEXT REFERENCES customer_segments(id),
+  subject TEXT,
+  body TEXT NOT NULL,
+  -- automated campaigns: birthday, win_back (no visit for N days), welcome, review_request
+  trigger TEXT NOT NULL DEFAULT 'manual' CHECK (trigger IN ('manual', 'birthday', 'win_back', 'welcome', 'after_visit')),
+  trigger_days INTEGER,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'scheduled', 'sending', 'sent', 'active', 'paused')),
+  scheduled_at TEXT,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  sent_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS campaign_recipients (
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  sent_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (campaign_id, customer_id, sent_at)
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  location_id TEXT REFERENCES locations(id),
+  customer_id TEXT REFERENCES customers(id),
+  order_id TEXT,
+  token TEXT UNIQUE,
+  rating INTEGER CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT,
+  reply TEXT,
+  published INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'received')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  received_at TEXT
+);
+
+-- Saved and scheduled reports ----------------------------------------------
+CREATE TABLE IF NOT EXISTS saved_reports (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  report TEXT NOT NULL,
+  -- { range: 'today'|'yesterday'|'last_7_days'|'last_30_days'|'this_month'|'last_month', locationId?, granularity? }
+  params_json TEXT NOT NULL DEFAULT '{}',
+  schedule TEXT NOT NULL DEFAULT 'none' CHECK (schedule IN ('none', 'daily', 'weekly', 'monthly')),
+  format TEXT NOT NULL DEFAULT 'xlsx' CHECK (format IN ('csv', 'xlsx')),
+  recipients_json TEXT NOT NULL DEFAULT '[]',
+  last_sent_at TEXT,
+  employee_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Public API keys and outgoing webhooks -------------------------------------
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  permissions_json TEXT NOT NULL DEFAULT '[]',
+  location_id TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  last_used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS webhook_endpoints (
+  id TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  events_json TEXT NOT NULL DEFAULT '["*"]',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id TEXT PRIMARY KEY,
+  endpoint_id TEXT NOT NULL REFERENCES webhook_endpoints(id),
+  event TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'delivered', 'failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  response_status INTEGER,
+  error TEXT,
+  next_attempt_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due ON webhook_deliveries(status, next_attempt_at);
+
+-- External shops (Shopify, WooCommerce, Shopware, custom): product mapping and sync log
+CREATE TABLE IF NOT EXISTS external_product_links (
+  platform TEXT NOT NULL,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  external_id TEXT NOT NULL,
+  external_variant_id TEXT,
+  inventory_item_id TEXT,
+  synced_at TEXT,
+  PRIMARY KEY (platform, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS integration_log (
+  id TEXT PRIMARY KEY,
+  integration TEXT NOT NULL,
+  direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+  action TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('ok', 'error')),
+  message TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_integration_log ON integration_log(integration, created_at);
+
+-- Background jobs: last run per job name -----------------------------------
+CREATE TABLE IF NOT EXISTS job_runs (
+  name TEXT PRIMARY KEY,
+  last_run_at TEXT,
+  last_error TEXT
 );

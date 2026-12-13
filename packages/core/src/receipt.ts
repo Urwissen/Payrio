@@ -7,7 +7,7 @@
  * gross amounts and VAT per rate, payment type, TSE serial number and signature counter,
  * the signature and the cash register serial number. The TSE data can be shown as QR code.
  */
-import { Cents, formatEUR } from "./money.js";
+import { Cents, currency, formatEUR } from "./money.js";
 import { VAT_LABELS, VatId } from "./tax.js";
 
 export interface ReceiptData {
@@ -88,7 +88,7 @@ export function renderReceiptText(r: ReceiptData, width = 42): string {
   L.push(rule);
   if (r.discountTotal) L.push(lr("Rabatt", `-${formatEUR(r.discountTotal)}`, width));
   if (r.serviceCharge) L.push(lr("Servicezuschlag", formatEUR(r.serviceCharge), width));
-  L.push(lr("SUMME EUR", formatEUR(r.total), width));
+  L.push(lr(`SUMME ${currency()}`, formatEUR(r.total), width));
   L.push("");
   for (const p of r.payments) L.push(lr(p.method, formatEUR(p.amount), width));
   if (r.tip) L.push(lr("Trinkgeld", formatEUR(r.tip), width));

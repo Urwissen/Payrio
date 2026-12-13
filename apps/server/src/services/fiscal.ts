@@ -8,6 +8,7 @@ import {
 } from "@payrio/core";
 import type { Ctx } from "../context.js";
 import { Db } from "../db/index.js";
+import { fiscalCountryEnabled } from "../integrations/config.js";
 
 /**
  * Glue between orders and the TSE. All fiscal transactions are persisted in
@@ -39,6 +40,7 @@ function clientId(ctx: Ctx, registerId: string): string {
 
 /** Starts the receipt transaction for an order when the first item is booked. */
 export async function ensureOrderTransaction(ctx: Ctx, orderId: string, registerId: string): Promise<void> {
+  if (!fiscalCountryEnabled(ctx.db)) return;
   const existing = ctx.db.get<FiscalRow>("SELECT * FROM fiscal_transactions WHERE order_id = ? AND process_type = 'Kassenbeleg-V1' AND end_time IS NULL", orderId);
   if (existing) return;
   const tseId = ctx.tseDeviceId();
@@ -58,7 +60,8 @@ export async function ensureOrderTransaction(ctx: Ctx, orderId: string, register
 }
 
 /** Hospitality: every order sent to the kitchen is signed as "Bestellung-V1". */
-export async function signKitchenOrder(ctx: Ctx, orderId: string, registerId: string, lines: { quantity: number; name: string; unitPrice: Cents }[]): Promise<FiscalRow> {
+export async function signKitchenOrder(ctx: Ctx, orderId: string, registerId: string, lines: { quantity: number; name: string; unitPrice: Cents }[]): Promise<FiscalRow | null> {
+  if (!fiscalCountryEnabled(ctx.db)) return null;
   const processData = buildBestellungProcessData(lines);
   return runCompleteTransaction(ctx, { orderId, registerId, bonType: "AVBestellung", processType: "Bestellung-V1", processData });
 }
@@ -71,7 +74,9 @@ export async function finishOrderTransaction(
   bonType: string,
   grossByVat: Partial<Record<VatId, Cents>>,
   payments: { amount: Cents; type: TsePaymentType }[],
-): Promise<FiscalRow> {
+): Promise<FiscalRow | null> {
+  // The TSE requirement (KassenSichV) only applies in Germany; other countries skip signing.
+  if (!fiscalCountryEnabled(ctx.db)) return null;
   await ensureOrderTransaction(ctx, orderId, registerId);
   const row = ctx.db.get<FiscalRow>("SELECT * FROM fiscal_transactions WHERE order_id = ? AND process_type = 'Kassenbeleg-V1' AND end_time IS NULL ORDER BY created_at DESC LIMIT 1", orderId)!;
   const processData = buildKassenbelegProcessData(bonType, grossByVat, payments);
@@ -87,7 +92,8 @@ export async function finishOrderTransaction(
 }
 
 /** Cash movements without sale (deposits, withdrawals, opening float...) are signed too. */
-export async function signCashMovement(ctx: Ctx, registerId: string, amount: Cents): Promise<FiscalRow> {
+export async function signCashMovement(ctx: Ctx, registerId: string, amount: Cents): Promise<FiscalRow | null> {
+  if (!fiscalCountryEnabled(ctx.db)) return null;
   const processData = buildKassenbelegProcessData("Beleg", { 5: 0 }, [{ amount, type: "Bar" }]);
   return runCompleteTransaction(ctx, { orderId: null, registerId, bonType: "Beleg", processType: "Kassenbeleg-V1", processData });
 }

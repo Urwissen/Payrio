@@ -24,7 +24,13 @@ import { consumeForSale } from "./inventory.js";
 import { ensureOrderTransaction, finishOrderTransaction, signKitchenOrder, tsePaymentType } from "./fiscal.js";
 import { printKitchenTickets, printReceipt } from "./printing.js";
 
-export type OrderType = "dine_in" | "takeaway" | "delivery" | "retail" | "online";
+export type OrderType = "dine_in" | "takeaway" | "delivery" | "retail" | "online" | "shipping";
+
+/** Where an order came from: own channels, delivery platforms, external shops and the public API. */
+export type OrderSource =
+  | "pos" | "qr" | "online" | "kiosk" | "phone"
+  | "wolt" | "glovo" | "bolt" | "uber_eats" | "lieferando"
+  | "shopify" | "woocommerce" | "shopware" | "external_shop" | "google" | "api";
 
 export interface OrderRow {
   id: string;
@@ -152,11 +158,20 @@ export interface CreateOrderInput {
   guests?: number;
   name?: string | null;
   customerId?: string | null;
-  source?: "pos" | "qr" | "online" | "kiosk";
+  source?: OrderSource;
   note?: string | null;
   reservationId?: string | null;
   pickupAt?: string | null;
   deliveryAddress?: string | null;
+  /** Order id on the external platform or shop */
+  externalRef?: string | null;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
+  /** Pre-order for a product that is not yet available */
+  preorder?: boolean;
+  /** Layaway: goods are reserved and paid in instalments until this date */
+  layaway?: boolean;
+  dueDate?: string | null;
 }
 
 export function createOrder(ctx: Ctx, input: CreateOrderInput, employeeId?: string | null): OrderRow {
@@ -186,11 +201,18 @@ export function createOrder(ctx: Ctx, input: CreateOrderInput, employeeId?: stri
     reservation_id: input.reservationId ?? null,
     pickup_at: input.pickupAt ?? null,
     delivery_address: input.deliveryAddress ?? null,
+    external_ref: input.externalRef ?? null,
+    customer_email: input.customerEmail ?? null,
+    customer_phone: input.customerPhone ?? null,
+    preorder: input.preorder ?? false,
+    layaway: input.layaway ?? false,
+    due_date: input.dueDate ?? null,
     service_charge_percent: type === "dine_in" ? (loc.service_charge_percent ?? 0) : 0,
     training: register?.training_mode ?? false,
   });
   if (input.reservationId) db.run("UPDATE reservations SET status = 'seated', order_id = ? WHERE id = ?", order.id, input.reservationId);
   publishOrder(ctx, order);
+  ctx.events.domain("order.created", { id: order.id, number: order.number, locationId: order.location_id, type: order.type, source: order.source });
   return order;
 }
 
@@ -630,8 +652,12 @@ export function parkOrder(ctx: Ctx, orderId: string, park: boolean) {
 // Payments
 // ---------------------------------------------------------------------------
 
+export type PaymentMethod = "cash" | "card" | "gift_card" | "house_account" | "voucher" | "mobile" | "online" | "crypto" | "platform" | "other";
+
 export interface PaymentInput {
-  method: "cash" | "card" | "gift_card" | "house_account" | "voucher" | "mobile" | "other";
+  method: PaymentMethod;
+  /** Online/crypto provider (stripe, btcpay, coinbase) or the delivery platform that collected the money */
+  provider?: string | null;
   amount?: Cents; // defaults to remaining amount
   tip?: Cents;
   tendered?: Cents;
@@ -692,6 +718,7 @@ export async function addPayment(ctx: Ctx, orderId: string, input: PaymentInput,
     db.insert("payments", {
       order_id: orderId,
       method: input.method,
+      provider: input.provider ?? null,
       amount,
       tip,
       tendered: input.method === "cash" ? (input.tendered ?? amount + tip) : null,
@@ -756,6 +783,7 @@ async function finalizeOrder(ctx: Ctx, orderId: string, user: User, opts: { prin
 
   if (opts.printReceipt !== false) printReceipt(ctx, orderId, { openDrawer: opts.openDrawer });
   audit(ctx, user.sub, "order_paid", "order", orderId, { total: order.total, tip: order.tip });
+  ctx.events.domain("order.paid", { id: orderId, number: order.number, locationId: order.location_id, total: order.total, tip: order.tip, source: order.source, customerId: order.customer_id, refundOf: order.refund_of });
 }
 
 function issueGiftCardsForLine(ctx: Ctx, l: LineRow, order: OrderRow) {
@@ -820,6 +848,7 @@ export async function cancelOrder(ctx: Ctx, orderId: string, reason: string, use
     if (hasTx) await finishOrderTransaction(ctx, orderId, order.register_id, "AVBelegabbruch", {}, []);
   }
   audit(ctx, user.sub, "cancel_order", "order", orderId, { reason, approver });
+  ctx.events.domain("order.cancelled", { id: orderId, number: order.number, locationId: order.location_id, source: order.source, reason });
   const full = getOrder(ctx, orderId);
   publishOrder(ctx, full);
   return full;
@@ -916,6 +945,7 @@ export async function refundOrder(ctx: Ctx, orderId: string, input: RefundInput,
   }
   audit(ctx, user.sub, "refund", "order", orderId, { refundId: refund.id, total: refund.total, reason: input.reason, approver });
   printReceipt(ctx, refund.id, { openDrawer: input.method === "cash", title: "Rückgabe / Storno" });
+  ctx.events.domain("order.refunded", { id: refund.id, refundOf: orderId, locationId: original.location_id, total: refund.total, source: original.source });
   return getOrder(ctx, refund.id);
 }
 

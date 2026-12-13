@@ -35,6 +35,40 @@ export const VAT_LABELS: Record<VatId, string> = {
   7: "nicht ermittelbar",
 };
 
+/**
+ * Country tax profiles. The VAT ids stay the DSFinV-K ids (so receipts, reports and
+ * exports keep one key), but the rate behind each id depends on the country.
+ * Georgia: 18 % standard VAT, 0 % for exempt and non-taxable supplies.
+ */
+export type TaxCountry = "DE" | "GE";
+
+export const TAX_COUNTRIES: Record<TaxCountry, { rates: Record<VatId, number>; labels: Record<VatId, string>; currency: string; fiscal: "kassensichv" | "none" }> = {
+  DE: {
+    rates: { 1: 19, 2: 7, 3: 10.7, 4: 5.5, 5: 0, 6: 0, 7: 0 },
+    labels: { 1: "19 %", 2: "7 %", 3: "10,7 %", 4: "5,5 %", 5: "nicht steuerbar", 6: "steuerfrei", 7: "nicht ermittelbar" },
+    currency: "EUR",
+    fiscal: "kassensichv",
+  },
+  GE: {
+    rates: { 1: 18, 2: 18, 3: 18, 4: 18, 5: 0, 6: 0, 7: 0 },
+    labels: { 1: "18 %", 2: "18 %", 3: "18 %", 4: "18 %", 5: "not taxable", 6: "exempt", 7: "n/a" },
+    currency: "GEL",
+    fiscal: "none",
+  },
+};
+
+let currentCountry: TaxCountry = "DE";
+
+/** Switches the process-wide VAT rates to a country profile (called on start and when settings change). */
+export function applyTaxCountry(country: TaxCountry) {
+  const profile = TAX_COUNTRIES[country] ?? TAX_COUNTRIES.DE;
+  currentCountry = TAX_COUNTRIES[country] ? country : "DE";
+  Object.assign(VAT_RATES, profile.rates);
+  Object.assign(VAT_LABELS, profile.labels);
+}
+
+export const taxCountry = () => currentCountry;
+
 /** Where the goods are consumed. In hospitality this decides the VAT rate. */
 export type ConsumptionMode = "in_house" | "takeaway" | "delivery";
 

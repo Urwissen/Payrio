@@ -12,3 +12,5 @@ export * from "./receipt.js";
 export * from "./sync.js";
 export * from "./fiscal/tse.js";
 export * from "./fiscal/dsfinvk.js";
+export * from "./labels.js";
+export * from "./xlsx.js";

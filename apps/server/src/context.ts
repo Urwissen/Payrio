@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TseProvider } from "@payrio/core";
@@ -37,11 +38,39 @@ export type RealtimeEvent =
   | { type: "reservation.updated"; locationId: string; reservationId: string }
   | { type: "table.call_waiter"; locationId: string; tableId: string; tableName: string; reason: string }
   | { type: "print.job"; jobId: string; printerId: string | null }
-  | { type: "catalog.updated" };
+  | { type: "catalog.updated" }
+  | { type: "delivery.order"; locationId: string; orderId: string; platform: string; status: string }
+  | { type: "payment.online"; locationId: string; orderId: string; amount: number; status: string }
+  | { type: "display.update"; registerId: string; payload: unknown }
+  | { type: "task.due"; locationId: string; runId: string; name: string };
+
+/** Business events for outgoing webhooks, platform callbacks and automations. */
+export type DomainEventName =
+  | "order.created" | "order.paid" | "order.refunded" | "order.cancelled"
+  | "product.updated" | "stock.changed" | "customer.created" | "reservation.created" | "reservation.updated"
+  | "delivery.received" | "shipment.created" | "waybill.received" | "review.received";
+
+export interface DomainEvent {
+  id: string;
+  type: DomainEventName;
+  createdAt: string;
+  data: Record<string, unknown>;
+}
 
 export class Events extends EventEmitter {
   publish(e: RealtimeEvent) {
     this.emit("event", e);
+  }
+  /** Emits a domain event; listeners must not throw (they run synchronously). */
+  domain(type: DomainEventName, data: Record<string, unknown>) {
+    const e: DomainEvent = { id: randomUUID(), type, createdAt: new Date().toISOString(), data };
+    for (const l of this.listeners("domain")) {
+      try {
+        (l as (e: DomainEvent) => void)(e);
+      } catch (err) {
+        console.error(`domain event listener for ${type} failed`, err);
+      }
+    }
   }
 }
 

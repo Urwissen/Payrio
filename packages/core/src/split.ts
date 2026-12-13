@@ -127,3 +127,47 @@ export function distributeTipPool(
   const amounts = allocate(pool, weights);
   return employees.map((e, i) => ({ employeeId: e.employeeId, amount: amounts[i] }));
 }
+
+// ---------------------------------------------------------------------------
+// Split Pay: guests pay their share of an open bill from their own phone.
+// ---------------------------------------------------------------------------
+
+/** A guest payment that covers specific items, or an amount without items. */
+export interface GuestShare {
+  amount: Cents;
+  items?: { lineId: string; quantity: number }[] | null;
+}
+
+/** Quantity of each line that no guest payment has claimed yet. */
+export function unclaimedQuantities(lines: SplittableLine[], shares: GuestShare[]): Map<string, number> {
+  const left = new Map(lines.map((l) => [l.id, l.quantity]));
+  for (const s of shares) for (const i of s.items ?? []) left.set(i.lineId, Math.max(0, (left.get(i.lineId) ?? 0) - i.quantity));
+  return left;
+}
+
+/**
+ * Price of the selected items. Partial quantities are priced pro rata on the cumulative
+ * claimed quantity, so all shares of a line add up exactly to the line total.
+ */
+export function amountForItems(lines: SplittableLine[], shares: GuestShare[], selection: { lineId: string; quantity: number }[]): Cents {
+  const left = unclaimedQuantities(lines, shares);
+  let total = 0;
+  for (const sel of selection) {
+    const line = lines.find((l) => l.id === sel.lineId);
+    if (!line) throw new Error(`Unknown line ${sel.lineId}`);
+    const available = left.get(line.id) ?? 0;
+    if (sel.quantity <= 0 || sel.quantity > available + 1e-9) throw new Error(`Only ${available} left of this item`);
+    // cumulative pricing: shares always add up exactly to the line total
+    const claimed = line.quantity - available;
+    total += Math.round((line.total * (claimed + sel.quantity)) / line.quantity) - Math.round((line.total * claimed) / line.quantity);
+  }
+  return total;
+}
+
+/** Equal share: the bill is split into `parts` and the guest pays `count` of them (last share gets the remainder). */
+export function equalShare(total: Cents, parts: number, count: number, alreadyPaid: Cents): Cents {
+  if (parts < 1 || count < 1 || count > parts) throw new Error("Invalid split");
+  const per = Math.floor(total / parts);
+  const remaining = Math.max(0, total - alreadyPaid);
+  return Math.min(remaining, count === parts ? remaining : per * count);
+}
