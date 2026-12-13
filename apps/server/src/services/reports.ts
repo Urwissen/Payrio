@@ -1,0 +1,188 @@
+import { labourCost } from "@payrio/core";
+import type { Ctx } from "../context.js";
+
+export interface ReportFilter {
+  from: string;
+  to: string;
+  locationId?: string;
+}
+
+function scope(f: ReportFilter, alias = "o") {
+  const where = [`${alias}.status IN ('paid', 'refunded', 'partially_refunded')`, `${alias}.training = 0`, `${alias}.closed_at >= ?`, `${alias}.closed_at < ?`];
+  const params: unknown[] = [f.from, f.to];
+  if (f.locationId) (where.push(`${alias}.location_id = ?`), params.push(f.locationId));
+  return { where: where.join(" AND "), params };
+}
+
+/** Headline KPIs: revenue, net, tax, orders, average ticket, guests, tips, discounts, refunds. */
+export function salesSummary(ctx: Ctx, f: ReportFilter) {
+  const { where, params } = scope(f);
+  const s = ctx.db.get<Record<string, number>>(
+    `SELECT COUNT(CASE WHEN refund_of IS NULL THEN 1 END) AS orders,
+            COALESCE(SUM(total), 0) AS gross,
+            COALESCE(SUM(CASE WHEN refund_of IS NOT NULL THEN total END), 0) AS refunds,
+            COALESCE(SUM(discount_total), 0) AS discounts,
+            COALESCE(SUM(service_charge), 0) AS service_charge,
+            COALESCE(SUM(tip), 0) AS tips,
+            COALESCE(SUM(CASE WHEN refund_of IS NULL THEN guests END), 0) AS guests
+       FROM orders o WHERE ${where}`,
+    ...params,
+  )!;
+  const taxes = ctx.db.all<{ vat_id: number; gross: number; net: number; tax: number }>(
+    `SELECT json_extract(t.value, '$.vatId') AS vat_id, SUM(json_extract(t.value, '$.gross')) AS gross, SUM(json_extract(t.value, '$.net')) AS net, SUM(json_extract(t.value, '$.tax')) AS tax
+       FROM orders o, json_each(o.taxes_json) t WHERE ${where} GROUP BY 1 ORDER BY 1`,
+    ...params,
+  );
+  const net = taxes.reduce((a, t) => a + t.net, 0);
+  const cogs = ctx.db.get<{ c: number }>(
+    `SELECT COALESCE(SUM(l.quantity * COALESCE(p.cost, 0)), 0) AS c FROM order_lines l JOIN orders o ON o.id = l.order_id LEFT JOIN products p ON p.id = l.product_id WHERE ${where} AND l.status != 'voided'`,
+    ...params,
+  )!.c;
+  return {
+    ...s,
+    net,
+    tax: taxes.reduce((a, t) => a + t.tax, 0),
+    average_ticket: s.orders ? Math.round((s.gross - s.refunds) / s.orders) : 0,
+    average_per_guest: s.guests ? Math.round((s.gross - s.refunds) / s.guests) : 0,
+    cost_of_goods: Math.round(cogs),
+    gross_profit: net - Math.round(cogs),
+    taxes,
+  };
+}
+
+export function salesByPeriod(ctx: Ctx, f: ReportFilter, granularity: "hour" | "day" | "week" | "month" | "weekday") {
+  const { where, params } = scope(f);
+  const fmt = { hour: "%H", day: "%Y-%m-%d", week: "%Y-W%W", month: "%Y-%m", weekday: "%w" }[granularity];
+  return ctx.db.all(
+    `SELECT strftime('${fmt}', closed_at, 'localtime') AS period, COUNT(CASE WHEN refund_of IS NULL THEN 1 END) AS orders, SUM(total) AS gross, SUM(guests) AS guests
+       FROM orders o WHERE ${where} GROUP BY 1 ORDER BY 1`,
+    ...params,
+  );
+}
+
+export function salesByProduct(ctx: Ctx, f: ReportFilter, limit = 100) {
+  const { where, params } = scope(f);
+  return ctx.db.all(
+    `SELECT l.product_id, l.name, c.name AS category, SUM(l.quantity) AS quantity, SUM(l.total) AS gross,
+            SUM(l.quantity * COALESCE(p.cost, 0)) AS cost
+       FROM order_lines l JOIN orders o ON o.id = l.order_id LEFT JOIN products p ON p.id = l.product_id LEFT JOIN categories c ON c.id = p.category_id
+      WHERE ${where} AND l.status != 'voided' GROUP BY l.product_id, l.name ORDER BY gross DESC LIMIT ?`,
+    ...params,
+    limit,
+  );
+}
+
+export function salesByCategory(ctx: Ctx, f: ReportFilter) {
+  const { where, params } = scope(f);
+  return ctx.db.all(
+    `SELECT COALESCE(c.name, 'Uncategorised') AS category, SUM(l.quantity) AS quantity, SUM(l.total) AS gross
+       FROM order_lines l JOIN orders o ON o.id = l.order_id LEFT JOIN products p ON p.id = l.product_id LEFT JOIN categories c ON c.id = p.category_id
+      WHERE ${where} AND l.status != 'voided' GROUP BY 1 ORDER BY gross DESC`,
+    ...params,
+  );
+}
+
+export function salesByEmployee(ctx: Ctx, f: ReportFilter) {
+  const { where, params } = scope(f);
+  return ctx.db.all(
+    `SELECT o.employee_id, COALESCE(e.first_name || ' ' || COALESCE(e.last_name, ''), 'Online') AS employee, COUNT(*) AS orders, SUM(o.total) AS gross, SUM(o.tip) AS tips,
+            SUM(o.discount_total) AS discounts, SUM(o.guests) AS guests
+       FROM orders o LEFT JOIN employees e ON e.id = o.employee_id WHERE ${where} GROUP BY o.employee_id ORDER BY gross DESC`,
+    ...params,
+  );
+}
+
+export function salesByPaymentMethod(ctx: Ctx, f: ReportFilter) {
+  const { where, params } = scope(f);
+  return ctx.db.all(
+    `SELECT p.method, COUNT(*) AS count, SUM(p.amount) AS amount, SUM(p.tip) AS tips FROM payments p JOIN orders o ON o.id = p.order_id
+      WHERE ${where} AND p.status = 'completed' GROUP BY p.method ORDER BY amount DESC`,
+    ...params,
+  );
+}
+
+export function salesByType(ctx: Ctx, f: ReportFilter) {
+  const { where, params } = scope(f);
+  return ctx.db.all(`SELECT o.type, o.source, COUNT(*) AS orders, SUM(o.total) AS gross FROM orders o WHERE ${where} GROUP BY 1, 2 ORDER BY gross DESC`, ...params);
+}
+
+/** Voids, discounts, refunds and price overrides for loss prevention. */
+export function exceptions(ctx: Ctx, f: ReportFilter) {
+  return ctx.db.all(
+    `SELECT a.created_at, a.action, a.entity, a.entity_id, a.data_json, e.first_name AS employee FROM audit_log a LEFT JOIN employees e ON e.id = a.employee_id
+      WHERE a.action IN ('void_line', 'order_discount', 'line_discount', 'refund', 'price_override', 'cancel_order', 'cash_movement') AND a.created_at >= ? AND a.created_at < ?
+      ORDER BY a.created_at DESC LIMIT 1000`,
+    f.from,
+    f.to,
+  );
+}
+
+export function kitchenPerformance(ctx: Ctx, f: ReportFilter) {
+  return ctx.db.all(
+    `SELECT ks.name AS station, COUNT(*) AS tickets,
+            ROUND(AVG((julianday(kt.ready_at) - julianday(kt.created_at)) * 86400)) AS avg_seconds,
+            ROUND(MAX((julianday(kt.ready_at) - julianday(kt.created_at)) * 86400)) AS max_seconds
+       FROM kitchen_tickets kt LEFT JOIN kitchen_stations ks ON ks.id = kt.station_id JOIN orders o ON o.id = kt.order_id
+      WHERE kt.ready_at IS NOT NULL AND kt.created_at >= ? AND kt.created_at < ? ${f.locationId ? "AND o.location_id = ?" : ""}
+      GROUP BY kt.station_id`,
+    ...(f.locationId ? [f.from, f.to, f.locationId] : [f.from, f.to]),
+  );
+}
+
+/** Labour cost in relation to net sales. */
+export function labourReport(ctx: Ctx, f: ReportFilter) {
+  const entries = ctx.db.all<{ clock_in: string; clock_out: string | null; breaks: { start: string; end?: string | null }[]; hourly_wage: number }>(
+    `SELECT te.*, e.hourly_wage FROM time_entries te JOIN employees e ON e.id = te.employee_id WHERE te.clock_in >= ? AND te.clock_in < ? ${f.locationId ? "AND te.location_id = ?" : ""}`,
+    ...(f.locationId ? [f.from, f.to, f.locationId] : [f.from, f.to]),
+  );
+  const cost = entries.reduce((a, e) => a + labourCost([{ clockIn: e.clock_in, clockOut: e.clock_out, breaks: e.breaks }], e.hourly_wage), 0);
+  const net = salesSummary(ctx, f).net;
+  return { labour_cost: cost, net_sales: net, labour_percent: net ? Math.round((cost / net) * 10000) / 100 : 0 };
+}
+
+export function inventoryValuation(ctx: Ctx, locationId?: string) {
+  return ctx.db.all(
+    `SELECT l.name AS location, COUNT(*) AS products, SUM(il.on_hand) AS units, SUM(il.on_hand * il.avg_cost) AS value
+       FROM inventory_levels il JOIN locations l ON l.id = il.location_id ${locationId ? "WHERE il.location_id = ?" : ""} GROUP BY il.location_id`,
+    ...(locationId ? [locationId] : []),
+  );
+}
+
+/** ABC analysis: A = top 80 % of revenue, B = next 15 %, C = rest. */
+export function abcAnalysis(ctx: Ctx, f: ReportFilter) {
+  const rows = salesByProduct(ctx, f, 10_000) as { gross: number }[];
+  const total = rows.reduce((a, r) => a + r.gross, 0);
+  let cum = 0;
+  return rows.map((r) => {
+    cum += r.gross;
+    const share = total ? cum / total : 0;
+    return { ...r, cumulative_share: Math.round(share * 10000) / 100, class: share <= 0.8 ? "A" : share <= 0.95 ? "B" : "C" };
+  });
+}
+
+export function topCustomers(ctx: Ctx, f: ReportFilter, limit = 50) {
+  const { where, params } = scope(f);
+  return ctx.db.all(
+    `SELECT c.id, c.customer_number, TRIM(COALESCE(c.first_name, '') || ' ' || COALESCE(c.last_name, '')) AS name, c.company, COUNT(*) AS orders, SUM(o.total) AS gross, c.loyalty_points
+       FROM orders o JOIN customers c ON c.id = o.customer_id WHERE ${where} GROUP BY c.id ORDER BY gross DESC LIMIT ?`,
+    ...params,
+    limit,
+  );
+}
+
+export function reservationStats(ctx: Ctx, f: ReportFilter) {
+  return ctx.db.all(
+    `SELECT status, source, COUNT(*) AS count, SUM(party_size) AS covers FROM reservations WHERE starts_at >= ? AND starts_at < ? ${f.locationId ? "AND location_id = ?" : ""} GROUP BY status, source`,
+    ...(f.locationId ? [f.from, f.to, f.locationId] : [f.from, f.to]),
+  );
+}
+
+export function toCsv(rows: Record<string, unknown>[]): string {
+  if (!rows.length) return "";
+  const cols = Object.keys(rows[0]);
+  const esc = (v: unknown) => {
+    const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [cols.join(";"), ...rows.map((r) => cols.map((c) => esc(r[c])).join(";"))].join("\n");
+}
