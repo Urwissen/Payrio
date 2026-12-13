@@ -299,7 +299,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, ctx: Ctx) {
   });
   app.get("/api/reports/:name/export", perm("reports.view"), async (req, reply) => {
     const q = query(req);
-    const r = range(req);
+    // `range` is a preset such as last_7_days (saved reports); otherwise from/to
+    const r = q.range ? { ...reports.presetRange(q.range), locationId: q.location_id } : range(req);
     if (!reports.REPORTS[param(req, "name")]) throw notFound("report");
     const rows = reports.reportRows(reports.REPORTS[param(req, "name")](ctx, r, q));
     if (q.format === "csv") return reply.type("text/csv; charset=utf-8").header("content-disposition", `attachment; filename="${param(req, "name")}.csv"`).send(reports.toCsv(rows));

@@ -60,6 +60,9 @@ export function PosMore() {
           <div className="row">
             <button className="btn" onClick={() => nav("/kds")}>{t("Kitchen display")}</button>
             <button className="btn" onClick={() => nav("/reservations")}>{t("Reservations")}</button>
+            <button className="btn" onClick={() => nav("/pos/delivery")}>🛵 {t("Delivery platforms")}</button>
+            <button className="btn" onClick={() => nav("/pos/tasks")}>☑ {t("Checklists")}</button>
+            {regId && <button className="btn" onClick={() => window.open(`/display/${regId}`, "payrio-display", "popup")}>🖥 {t("Customer display")}</button>}
             {can("reports.view") && <button className="btn" onClick={() => nav("/admin")}>{t("Back office")}</button>}
             <button className="btn" onClick={() => nav("/setup")}>{t("Device setup")}</button>
           </div>

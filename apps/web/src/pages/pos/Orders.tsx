@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api";
 import { Field, Modal, StatusBadge, useToast } from "../../components/ui";
+import { SendReceiptDialog } from "./Extras";
 import { useApi } from "../../hooks";
 import { dateTime, money, today } from "../../format";
 import { t } from "../../i18n";
@@ -71,6 +72,7 @@ export function OrderDetail() {
     if (receiptData?.tse?.qrCodeData) void QRCode.toDataURL(receiptData.tse.qrCodeData, { width: 180, margin: 1 }).then(setQr);
   }, [receiptData]);
   const [refund, setRefund] = useState(false);
+  const [sendReceipt, setSendReceipt] = useState(false);
   const { notify, fail } = useToast();
   if (!order) return null;
   return (
@@ -81,6 +83,7 @@ export function OrderDetail() {
         <StatusBadge status={order.status} />
         <div className="spacer" />
         <button className="btn" onClick={() => api.post(`/api/orders/${id}/print`, { kind: "receipt" }).then(() => notify(t("Receipt printed"))).catch(fail)}>🖨 {t("Reprint")}</button>
+        {order.status !== "open" && <button className="btn" onClick={() => setSendReceipt(true)}>✉ {t("Send receipt")}</button>}
         {["paid", "partially_refunded"].includes(order.status) && !order.refund_of && <button className="btn danger" onClick={() => setRefund(true)}>↩ {t("Refund")}</button>}
       </div>
       <div className="grid cols-2">
@@ -104,6 +107,7 @@ export function OrderDetail() {
           ))}
         </div>
       </div>
+      {sendReceipt && <SendReceiptDialog order={order} onClose={() => setSendReceipt(false)} />}
       {refund && <RefundDialog order={order} onClose={() => setRefund(false)} onDone={(r) => { setRefund(false); notify(t("Refund completed")); void reload(); nav(`/pos/orders/${r.id}`); }} />}
     </div>
   );

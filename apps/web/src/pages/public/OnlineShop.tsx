@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../../api";
 import { Field, Modal, StatusBadge, useToast } from "../../components/ui";
+import { PaymentResult } from "./Pay";
 import { money } from "../../format";
 import { t } from "../../i18n";
 import { CartLine, CartList, cartTotal, GuestMenu, PublicMenu, toApiLines } from "./GuestMenu";
@@ -17,6 +18,26 @@ export function OnlineShop() {
   const [form, setForm] = useState({ name: "", phone: "", email: "", pickupAt: "", deliveryAddress: "", note: "" });
   const [placed, setPlaced] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [methods, setMethods] = useState<{ online: boolean; crypto: boolean } | null>(null);
+  const placedKey = `payrio.shop.${locationId}.order`;
+
+  // Restore the last order after returning from the online checkout
+  useEffect(() => {
+    void api.get<{ online: boolean; crypto: boolean }>("/api/public/payment-methods").then(setMethods).catch(() => undefined);
+    const last = localStorage.getItem(placedKey);
+    if (last) void api.get(`/api/public/orders/${last}`).then(setPlaced).catch(() => localStorage.removeItem(placedKey));
+  }, [locationId]);
+
+  const payOnline = async (method: "online" | "crypto") => {
+    setBusy(true);
+    try {
+      const r = await api.post<{ checkoutUrl: string }>(`/api/public/orders/${placed.id}/pay`, { method, email: form.email || undefined, returnUrl: `${window.location.origin}/shop/${locationId}` });
+      window.location.href = r.checkoutUrl;
+    } catch (e) {
+      fail(e);
+      setBusy(false);
+    }
+  };
   const { fail } = useToast();
 
   useEffect(() => {
@@ -46,6 +67,7 @@ export function OnlineShop() {
         lines: toApiLines(cart),
       });
       setPlaced(order);
+      localStorage.setItem(placedKey, (order as { id: string }).id);
       setCart([]);
       setCheckout(false);
     } catch (e) {
@@ -59,12 +81,20 @@ export function OnlineShop() {
     return (
       <div className="guest">
         <h1>{t("Thank you for your order!")}</h1>
+        <PaymentResult onDone={() => void api.get(`/api/public/orders/${placed.id}`).then(setPlaced)} />
         <div className="panel stack">
           <div>{t("Order number")}: <strong style={{ fontSize: "1.5rem" }}>{placed.number}</strong></div>
           <div>{t("Status")}: <StatusBadge status={placed.lines.every((l: any) => l.status === "ready" || l.status === "served") ? "ready" : placed.status} /></div>
           <table className="data"><tbody>{placed.lines.map((l: any, i: number) => <tr key={i}><td>{l.quantity} × {l.name}</td><td className="right">{money(l.total)}</td></tr>)}</tbody></table>
           <div className="right"><strong>{t("Total")}: {money(placed.total)}</strong></div>
-          <p className="small muted">{t("Payment on pickup or delivery.")}</p>
+          {placed.status === "open" && placed.due > 0 && (methods?.online || methods?.crypto) ? (
+            <div className="row">
+              {methods?.online && <button className="btn primary" disabled={busy} onClick={() => payOnline("online")}>💳 {t("Pay online now")}</button>}
+              {methods?.crypto && <button className="btn" disabled={busy} onClick={() => payOnline("crypto")}>₿ {t("Pay with crypto")}</button>}
+            </div>
+          ) : null}
+          <p className="small muted">{placed.status === "paid" ? t("Paid") : t("Payment on pickup or delivery.")}</p>
+          <button className="btn ghost" onClick={() => { localStorage.removeItem(placedKey); setPlaced(null); }}>{t("New order")}</button>
         </div>
       </div>
     );

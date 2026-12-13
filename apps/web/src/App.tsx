@@ -14,11 +14,16 @@ import { PosMore } from "./pages/pos/More";
 import { Categories, Modifiers, Products, Promotions } from "./pages/backoffice/Catalog";
 import { PurchaseOrders, Serials, Stock, StockCounts, Suppliers, Transfers } from "./pages/backoffice/Inventory";
 import { Customers, Employees, GiftCards, Roles, Shifts, Timesheets } from "./pages/backoffice/People";
-import { Dashboard, Reports } from "./pages/backoffice/Reports";
+import { Dashboard, Reports, SavedReports } from "./pages/backoffice/Reports";
 import { AuditLog, Fiscal, FloorEditor, Locations, Printers, Registers, Settings } from "./pages/backoffice/Setup";
 import { QrOrder } from "./pages/public/QrOrder";
 import { OnlineShop } from "./pages/public/OnlineShop";
 import { BookTable } from "./pages/public/BookTable";
+import { PaidPage, PaySimulator, ReceiptPage, ReviewPage, UnsubscribePage } from "./pages/public/Pay";
+import { CustomerDisplay, DeliveryInbox, TaskRuns } from "./pages/pos/Extras";
+import { Accounting, DeliveryConnections, Developer, Integrations } from "./pages/backoffice/Integrations";
+import { AbandonedCarts, DocumentImports, Layaways, Quotes, ServiceOrders, Shipments, SpecialOrders, Subscriptions, SupplierReturns, Waybills } from "./pages/backoffice/Retail";
+import { Campaigns, Outbox, Reviews, Segments, TaskLists } from "./pages/backoffice/Marketing";
 
 /** Redirects to the login when nobody is signed in, and hides pages the employee may not open. */
 function Protected({ perm, children }: { perm?: string; children: ReactNode }) {
@@ -53,6 +58,13 @@ export function App() {
         <Route path="/t/:token" element={<QrOrder />} />
         <Route path="/shop/:locationId" element={<OnlineShop />} />
         <Route path="/book/:locationId" element={<BookTable />} />
+        <Route path="/pay/simulate/:id" element={<PaySimulator />} />
+        <Route path="/paid" element={<PaidPage />} />
+        <Route path="/shop" element={<PaidPage />} />
+        <Route path="/receipt/:id" element={<ReceiptPage />} />
+        <Route path="/review/:token" element={<ReviewPage />} />
+        <Route path="/unsubscribe/:id" element={<UnsubscribePage />} />
+        <Route path="/display/:registerId" element={<Protected><CustomerDisplay /></Protected>} />
 
         <Route path="/login" element={<Login />} />
         <Route path="/setup" element={<Protected><DeviceSetup /></Protected>} />
@@ -66,6 +78,8 @@ export function App() {
           <Route path="/pos/orders" element={<Protected perm="pos.sell"><OrdersList /></Protected>} />
           <Route path="/pos/orders/:id" element={<Protected perm="pos.sell"><OrderDetail /></Protected>} />
           <Route path="/pos/more" element={<Protected perm="pos.sell"><PosMore /></Protected>} />
+          <Route path="/pos/delivery" element={<Protected perm="pos.sell"><DeliveryInbox /></Protected>} />
+          <Route path="/pos/tasks" element={<Protected><TaskRuns /></Protected>} />
           <Route path="/kds" element={<Protected perm="kitchen.view"><KitchenDisplay /></Protected>} />
           <Route path="/reservations" element={<Protected perm="reservations.manage"><Reservations /></Protected>} />
         </Route>
@@ -73,6 +87,26 @@ export function App() {
         <Route path="/admin" element={<Protected><AdminLayout /></Protected>}>
           <Route index element={<Protected perm="reports.view"><Dashboard /></Protected>} />
           <Route path="reports" element={<Protected perm="reports.view"><Reports /></Protected>} />
+          <Route path="saved-reports" element={<Protected perm="reports.view"><SavedReports /></Protected>} />
+          <Route path="accounting" element={<Protected perm="reports.view"><Accounting /></Protected>} />
+          <Route path="quotes" element={<Protected perm="pos.sell"><Quotes /></Protected>} />
+          <Route path="service-orders" element={<Protected perm="pos.sell"><ServiceOrders /></Protected>} />
+          <Route path="special-orders" element={<Protected perm="pos.sell"><SpecialOrders /></Protected>} />
+          <Route path="layaways" element={<Protected perm="pos.sell"><Layaways /></Protected>} />
+          <Route path="supplier-returns" element={<Protected perm="purchasing.manage"><SupplierReturns /></Protected>} />
+          <Route path="document-imports" element={<Protected perm="purchasing.manage"><DocumentImports /></Protected>} />
+          <Route path="waybills" element={<Protected perm="inventory.manage"><Waybills /></Protected>} />
+          <Route path="shipments" element={<Protected perm="inventory.manage"><Shipments /></Protected>} />
+          <Route path="subscriptions" element={<Protected perm="customers.manage"><Subscriptions /></Protected>} />
+          <Route path="abandoned-carts" element={<Protected perm="customers.manage"><AbandonedCarts /></Protected>} />
+          <Route path="segments" element={<Protected perm="marketing.manage"><Segments /></Protected>} />
+          <Route path="campaigns" element={<Protected perm="marketing.manage"><Campaigns /></Protected>} />
+          <Route path="reviews" element={<Protected perm="marketing.manage"><Reviews /></Protected>} />
+          <Route path="outbox" element={<Protected perm="marketing.manage"><Outbox /></Protected>} />
+          <Route path="task-lists" element={<Protected perm="employees.manage"><TaskLists /></Protected>} />
+          <Route path="integrations" element={<Protected perm="integrations.manage"><Integrations /></Protected>} />
+          <Route path="delivery" element={<Protected perm="integrations.manage"><DeliveryConnections /></Protected>} />
+          <Route path="developer" element={<Protected perm="integrations.manage"><Developer /></Protected>} />
           <Route path="products" element={<Protected perm="catalog.manage"><Products /></Protected>} />
           <Route path="categories" element={<Protected perm="catalog.manage"><Categories /></Protected>} />
           <Route path="modifiers" element={<Protected perm="catalog.manage"><Modifiers /></Protected>} />

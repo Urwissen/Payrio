@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../../api";
+import { api, getToken } from "../../api";
 import { CrudPage, FieldDef } from "../../components/CrudPage";
 import { Field, Modal, MoneyInput, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
@@ -48,7 +48,12 @@ export function Products() {
         query="limit=2000"
         fields={PRODUCT_FIELDS}
         defaults={{ kind: "standard", vat_in_house: 1, vat_takeaway: 1, price: 0, cost: 0, available_online: true, unit: "Stück" }}
-        rowActions={(row) => <button className="btn ghost" onClick={() => setDetail(row)}>{t("Details")}</button>}
+        rowActions={(row) => (
+          <>
+            <button className="btn ghost" title={t("Print labels")} onClick={() => { const n = prompt(t("Number of labels"), "1"); if (n) window.open(`/api/labels?ids=${row.id}&copies=${Number(n) || 1}&token=${encodeURIComponent(getToken() ?? "")}`, "_blank"); }}>🏷</button>
+            <button className="btn ghost" onClick={() => setDetail(row)}>{t("Details")}</button>
+          </>
+        )}
       />
       {detail && <ProductDetail productId={detail.id} onClose={() => setDetail(null)} />}
     </>

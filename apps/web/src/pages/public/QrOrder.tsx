@@ -4,6 +4,7 @@ import { api } from "../../api";
 import { Modal, useToast } from "../../components/ui";
 import { money } from "../../format";
 import { lang, setLang, t } from "../../i18n";
+import { PaymentResult, SplitPayModal } from "./Pay";
 import { CartLine, CartList, cartTotal, GuestMenu, PublicMenu, toApiLines } from "./GuestMenu";
 
 interface TableInfo {
@@ -21,6 +22,7 @@ export function QrOrder() {
   const [showCart, setShowCart] = useState(false);
   const [showBill, setShowBill] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [paying, setPaying] = useState(false);
   const { notify, fail } = useToast();
 
   const load = () => api.get<TableInfo>(`/api/public/table/${token}`).then(setInfo).catch((e) => setError(e.message));
@@ -54,11 +56,13 @@ export function QrOrder() {
         </div>
         <button className="btn" onClick={() => setLang(lang() === "de" ? "en" : "de")}>{lang() === "de" ? "EN" : "DE"}</button>
       </div>
+      <PaymentResult onDone={() => void load()} />
       <div className="row" style={{ marginBottom: "1rem", flexWrap: "wrap" }}>
         <button className="btn" onClick={() => call("waiter")}>🙋 {t("Call staff")}</button>
         <button className="btn" onClick={() => call("water")}>💧 {t("Water please")}</button>
         <button className="btn" onClick={() => { void call("bill"); }}>🧾 {t("Request bill")}</button>
         {info.order && <button className="btn" onClick={() => setShowBill(true)}>{t("My orders")} · {money(info.order.total)}</button>}
+        {info.order && info.order.due > 0 && <button className="btn primary" onClick={() => setPaying(true)}>💳 {t("Pay now")}</button>}
       </div>
       <GuestMenu menu={info.menu} cart={cart} setCart={setCart} />
       {count > 0 && (
@@ -75,6 +79,7 @@ export function QrOrder() {
           <p className="small muted">{t("You pay at the end with our staff.")}</p>
         </Modal>
       )}
+      {paying && token && <SplitPayModal token={token} onClose={() => setPaying(false)} />}
       {showBill && info.order && (
         <Modal title={`${t("Order")} ${info.order.number}`} onClose={() => setShowBill(false)}>
           <table className="data">

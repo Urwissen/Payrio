@@ -79,6 +79,14 @@ afterEach(() => {
   while (mocks.length) mocks.pop()!.mockRestore();
 });
 
+describe("public config", () => {
+  it("exposes locale and payment methods without login", async () => {
+    const cfg = ok(await call("GET", "/api/public/config"));
+    expect(cfg.locale.country).toBeDefined();
+    expect(cfg.payments).toHaveProperty("online");
+  });
+});
+
 describe("split pay at the table", () => {
   it("lets two guests pay their own items and closes the bill", async () => {
     const t = table("3");
@@ -334,6 +342,9 @@ describe("messaging, marketing, reports, accounting, API", () => {
     const xlsx = await app.inject({ method: "GET", url: `/api/reports/products/export?from=${today}&format=xlsx`, headers: { authorization: `Bearer ${tokens.admin}` } });
     expect(xlsx.statusCode).toBe(200);
     expect(xlsx.rawPayload.subarray(0, 2).toString()).toBe("PK");
+    const preset = await call("GET", `/api/reports/products/export?range=this_month&format=csv`, tokens.admin);
+    expect(preset.status).toBe(200);
+    expect(preset.headers["content-type"]).toContain("text/csv");
     const drill = ok(await call("GET", `/api/reports/drilldown?from=${today}&dimension=channel&value=wolt`, tokens.admin));
     expect(drill.length).toBe(1);
     const datev = await call("GET", `/api/accounting/datev?from=${today}`, tokens.admin);

@@ -4,6 +4,8 @@ import { api, isQueued, mutate } from "../../api";
 import { AmountPad, Field, Modal, useToast } from "../../components/ui";
 import { money } from "../../format";
 import { t } from "../../i18n";
+import { useApi } from "../../hooks";
+import { PaymentLinkDialog, QrPaymentDialog } from "./Extras";
 import { Catalog, groupsFor, Product } from "./catalog";
 
 export interface DraftLine {
@@ -212,6 +214,26 @@ export function PaymentDialog({ order, onDone, onClose }: { order: any; onDone: 
   const [busy, setBusy] = useState(false);
   const [split, setSplit] = useState<number | null>(null);
   const [change, setChange] = useState<number | null>(null);
+  const [qr, setQr] = useState<null | "online" | "crypto">(null);
+  const [linkDialog, setLinkDialog] = useState(false);
+  const { data: config } = useApi<{ payments: { online: boolean; crypto: boolean } }>("/api/config");
+  const { data: deposits } = useApi<{ id: string; number: number; amount: number; note: string | null }[]>(order.customer_id ? `/api/customers/${order.customer_id}/deposits` : null);
+  const redeem = async (depositOrderId: string) => {
+    setBusy(true);
+    try {
+      const r = await api.post<any>(`/api/orders/${order.id}/redeem-deposit`, { depositOrderId });
+      if (r.status === "paid") onDone(r);
+      else {
+        order.due = r.due;
+        setAmount(r.due);
+        notify(t("Deposit applied. Remaining: {amount}", { amount: money(r.due) }));
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   useEffect(() => setAmount(split ? Math.ceil(due / split) : due), [due, split]);
 
   const pay = async (method: string, extra: Record<string, unknown> = {}) => {
@@ -303,9 +325,26 @@ export function PaymentDialog({ order, onDone, onClose }: { order: any; onDone: 
               <input placeholder={t("Gift card code")} value={giftCode} onChange={(e) => setGiftCode(e.target.value.toUpperCase())} data-scanner="1" />
               <button className="btn" disabled={busy || !giftCode} onClick={() => pay("gift_card", { giftCardCode: giftCode })}>🎁 {t("Gift card")}</button>
             </div>
+            {deposits && deposits.length > 0 && (
+              <div className="row">
+                {deposits.map((d) => <button key={d.id} className="btn" disabled={busy} onClick={() => redeem(d.id)}>🧾 {t("Deposit")} {d.note ?? d.number} · {money(d.amount)}</button>)}
+              </div>
+            )}
+            {(config?.payments.online || config?.payments.crypto) && (
+              <>
+                <h3 style={{ marginTop: "0.5rem" }}>{t("Online & crypto")}</h3>
+                <div className="row">
+                  {config.payments.online && <button className="btn" disabled={busy} onClick={() => setQr("online")}>📱 {t("Pay by QR code")}</button>}
+                  {config.payments.crypto && <button className="btn" disabled={busy} onClick={() => setQr("crypto")}>₿ {t("Crypto")}</button>}
+                  <button className="btn" disabled={busy} onClick={() => setLinkDialog(true)}>🔗 {t("Payment link")}</button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
+      {qr && <QrPaymentDialog order={order} amount={Math.min(amount, due)} tip={tip} method={qr} onPaid={onDone} onClose={() => setQr(null)} />}
+      {linkDialog && <PaymentLinkDialog order={order} onClose={() => setLinkDialog(false)} />}
     </Modal>
   );
 }

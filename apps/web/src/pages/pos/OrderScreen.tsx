@@ -63,6 +63,20 @@ export function OrderScreen() {
     if (id) void load(id);
   }, [id, load]);
 
+  // Mirror the current sale to the customer-facing display of this register
+  useEffect(() => {
+    if (!device.registerId || !navigator.onLine) return;
+    const handle = setTimeout(() => {
+      const lines = [
+        ...((order?.lines ?? []) as any[]).filter((l) => l.status !== "voided").map((l) => ({ name: l.name, quantity: l.quantity, total: l.total })),
+        ...drafts.map((d) => ({ name: d.name, quantity: d.quantity, total: Math.round((d.unitPrice + d.modifierTotal) * d.quantity) })),
+      ];
+      const total = (order?.total ?? 0) + drafts.reduce((s, d) => s + Math.round((d.unitPrice + d.modifierTotal) * d.quantity), 0);
+      void api.post(`/api/registers/${device.registerId}/display`, lines.length ? { state: "sale", lines, total, due: order ? order.due + total - order.total : total } : { state: "idle" }).catch(() => undefined);
+    }, 400);
+    return () => clearTimeout(handle);
+  }, [order, drafts, device.registerId]);
+
   useRealtime((e) => {
     if (e.type === "order.updated" && order && e.orderId === order.id && drafts.length === 0) void load(order.id);
   });
@@ -339,6 +353,7 @@ export function OrderScreen() {
           <div className="cart-actions">
             {!isRetail && <button className="btn accent big" disabled={!drafts.length && !order?.lines?.some((l: any) => l.status === "pending")} onClick={send}>🍳 {t("Send")}</button>}
             {isRetail && <button className="btn big" disabled={!order && !drafts.length} onClick={async () => { const o = await commit(); if (o) await action(() => api.post(`/api/orders/${o.id}/park`), t("Sale parked")); setOrder(null); nav("/pos"); }}>⏸ {t("Park")}</button>}
+            {isRetail && <button className="btn big" disabled={!order && !drafts.length} onClick={async () => { const due = prompt(t("Layaway: pick-up by (YYYY-MM-DD)"), new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)); if (!due) return; const o = await commit(); if (o) await action(() => api.post(`/api/orders/${o.id}/layaway`, { dueDate: due }), t("Layaway started")); setOrder(null); nav("/pos"); }}>🗓 {t("Layaway")}</button>}
             <button className="btn big" disabled={!order && !drafts.length} onClick={async () => { await commit(); setDialog("discount"); }}>% {t("Discount")}</button>
             <button className="btn success big" style={{ gridColumn: isRetail ? "span 1" : "span 1" }} disabled={total <= 0 && !order?.lines?.length && !drafts.length} onClick={pay}>
               {t("Pay")}

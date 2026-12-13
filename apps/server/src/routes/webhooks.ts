@@ -85,6 +85,8 @@ export function registerWebhookRoutes(app: FastifyInstance, ctx: Ctx) {
     return { table: t, orderId: o?.id ?? null };
   }
   app.get("/api/public/payment-methods", pub, async () => availableMethods(db));
+  // Locale for guest pages (currency, tax country, language) and which online methods are offered
+  app.get("/api/public/config", pub, async () => ({ locale: getIntegration(db, "locale"), payments: availableMethods(db) }));
   app.get("/api/public/table/:token/bill", pub, async (req) => {
     const { orderId } = tableOrder(param(req, "token"));
     if (!orderId) return { order: null, methods: availableMethods(db) };

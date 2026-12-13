@@ -11,7 +11,32 @@ interface NavItem {
 }
 
 const NAV: { group: string; items: NavItem[] }[] = [
-  { group: "Overview", items: [{ to: "/admin", label: "Dashboard", perm: "reports.view" }, { to: "/admin/reports", label: "Reports", perm: "reports.view" }] },
+  {
+    group: "Overview",
+    items: [
+      { to: "/admin", label: "Dashboard", perm: "reports.view" },
+      { to: "/admin/reports", label: "Reports", perm: "reports.view" },
+      { to: "/admin/saved-reports", label: "Saved & scheduled reports", perm: "reports.view" },
+      { to: "/admin/accounting", label: "Accounting", perm: "reports.view" },
+    ],
+  },
+  {
+    group: "Orders & service",
+    items: [
+      { to: "/admin/quotes", label: "Quotes", perm: "pos.sell" },
+      { to: "/admin/service-orders", label: "Repairs & service", perm: "pos.sell" },
+      { to: "/admin/special-orders", label: "Special orders", perm: "pos.sell" },
+      { to: "/admin/layaways", label: "Layaways & deposits", perm: "pos.sell" },
+    ],
+  },
+  {
+    group: "Web shop",
+    items: [
+      { to: "/admin/shipments", label: "Shipments", perm: "inventory.manage" },
+      { to: "/admin/subscriptions", label: "Subscriptions", perm: "customers.manage" },
+      { to: "/admin/abandoned-carts", label: "Abandoned carts", perm: "customers.manage" },
+    ],
+  },
   {
     group: "Catalog",
     items: [
@@ -30,6 +55,9 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/stock-counts", label: "Stock counts", perm: "inventory.manage" },
       { to: "/admin/suppliers", label: "Suppliers", perm: "purchasing.manage" },
       { to: "/admin/serials", label: "Serial numbers", perm: "inventory.manage" },
+      { to: "/admin/supplier-returns", label: "Supplier returns", perm: "purchasing.manage" },
+      { to: "/admin/document-imports", label: "Invoice & delivery note import", perm: "purchasing.manage" },
+      { to: "/admin/waybills", label: "Waybills (RS.ge)", perm: "inventory.manage" },
     ],
   },
   {
@@ -41,12 +69,22 @@ const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: "Marketing",
+    items: [
+      { to: "/admin/segments", label: "Customer segments", perm: "marketing.manage" },
+      { to: "/admin/campaigns", label: "Campaigns", perm: "marketing.manage" },
+      { to: "/admin/reviews", label: "Reviews", perm: "marketing.manage" },
+      { to: "/admin/outbox", label: "Sent messages", perm: "marketing.manage" },
+    ],
+  },
+  {
     group: "Staff",
     items: [
       { to: "/admin/employees", label: "Employees", perm: "employees.manage" },
       { to: "/admin/roles", label: "Roles & permissions", perm: "employees.manage" },
       { to: "/admin/timesheets", label: "Timesheets & tips", perm: "timeclock.manage" },
       { to: "/admin/shifts", label: "Shift planning", perm: "timeclock.manage" },
+      { to: "/admin/task-lists", label: "Checklists", perm: "employees.manage" },
     ],
   },
   {
@@ -59,6 +97,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/fiscal", label: "Fiscal (TSE, DSFinV-K)", perm: "fiscal.manage" },
       { to: "/admin/settings", label: "Settings", perm: "settings.manage" },
       { to: "/admin/audit", label: "Audit log", perm: "settings.manage" },
+    ],
+  },
+  {
+    group: "Integrations",
+    items: [
+      { to: "/admin/integrations", label: "Integrations", perm: "integrations.manage" },
+      { to: "/admin/delivery", label: "Delivery platforms", perm: "integrations.manage" },
+      { to: "/admin/developer", label: "API & webhooks", perm: "integrations.manage" },
     ],
   },
 ];

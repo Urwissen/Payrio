@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { download } from "../../api";
-import { BarChart, Kpi, useToast } from "../../components/ui";
+import { api, download } from "../../api";
+import { CrudPage } from "../../components/CrudPage";
+import { BarChart, Kpi, Modal, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
 import { dateTime, money, today } from "../../format";
 import { t } from "../../i18n";
@@ -103,6 +104,7 @@ export function Reports() {
   const { data: summary } = useApi<any>(`/api/reports/summary?${r.qs}`, [r.qs]);
   const { data: labour } = useApi<any>(`/api/reports/labour?${r.qs}`, [r.qs]);
   const { fail } = useToast();
+  const [drill, setDrill] = useState<{ dimension: string; value: string; label: string } | null>(null);
   const fmt = (v: any, type?: string) => (type === "money" ? money(v) : type === "percent" ? `${v} %` : type === "date" ? dateTime(v) : typeof v === "object" && v ? JSON.stringify(v) : (t(String(v ?? "")) as string));
   return (
     <div>
@@ -120,13 +122,97 @@ export function Reports() {
       </div>
       <div className="row" style={{ justifyContent: "flex-end", marginBottom: "0.5rem" }}>
         <button className="btn" onClick={() => download(`/api/reports/${key}?${r.qs}${def.extra ?? ""}&format=csv`, `${key}_${r.from}_${r.to}.csv`).catch(fail)}>⬇ CSV</button>
+        <button className="btn" onClick={() => download(`/api/reports/${key}/export?${r.qs}${def.extra ?? ""}&format=xlsx`, `${key}_${r.from}_${r.to}.xlsx`).catch(fail)}>⬇ Excel</button>
       </div>
       <div className="panel" style={{ padding: 0, overflowX: "auto" }}>
         <table className="data">
           <thead><tr>{def.columns.map(([k, label, type]) => <th key={k} className={type === "money" ? "right" : ""}>{t(label)}</th>)}</tr></thead>
-          <tbody>{data?.map((row, i) => <tr key={i}>{def.columns.map(([k, , type]) => <td key={k} className={type === "money" ? "right" : ""}>{fmt(row[k], type)}</td>)}</tr>)}</tbody>
+          <tbody>{data?.map((row, i) => <tr key={i} className={DRILL[key] ? "clickable" : ""} onClick={() => DRILL[key] && setDrill({ dimension: DRILL[key][0], value: String(row[DRILL[key][1]] ?? ""), label: String(row[def.columns[0][0]] ?? "") })}>{def.columns.map(([k, , type]) => <td key={k} className={type === "money" ? "right" : ""}>{fmt(row[k], type)}</td>)}</tr>)}</tbody>
         </table>
       </div>
+      <AskPanel qs={r.qs} from={r.from} to={r.to} />
+      {drill && <DrillDialog qs={r.qs} drill={drill} onClose={() => setDrill(null)} />}
     </div>
+  );
+}
+
+/** Report rows that can be opened to the underlying orders: report key → [dimension, row field]. */
+const DRILL: Record<string, [string, string]> = {
+  products: ["product", "name"],
+  categories: ["category", "category"],
+  employees: ["employee", "employee_id"],
+  payments: ["payment", "method"],
+  types: ["type", "type"],
+};
+
+function DrillDialog({ qs, drill, onClose }: { qs: string; drill: { dimension: string; value: string; label: string }; onClose: () => void }) {
+  const { data } = useApi<any[]>(`/api/reports/drilldown?${qs}&dimension=${drill.dimension}&value=${encodeURIComponent(drill.value)}`);
+  return (
+    <Modal title={`${t(drill.label)} · ${t("Orders")}`} wide onClose={onClose}>
+      <table className="data">
+        <thead><tr><th>{t("Receipt")}</th><th>{t("Date")}</th><th>{t("Type")}</th><th>{t("Employee")}</th><th>{t("Table")}</th><th className="right">{t("Total")}</th></tr></thead>
+        <tbody>
+          {data?.map((o) => (
+            <tr key={o.id} className="clickable" onClick={() => window.open(`/pos/orders/${o.id}`, "_blank")}>
+              <td>{o.receipt_number ?? o.number}</td><td>{dateTime(o.closed_at)}</td><td>{t(o.type)}</td><td>{o.employee}</td><td>{o.table_name}</td><td className="right">{money(o.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {data && data.length >= 500 && <p className="small muted">{t("Showing the latest 500 orders.")}</p>}
+    </Modal>
+  );
+}
+
+/** Ask Claude a question about the figures of the selected period. */
+function AskPanel({ from, to }: { qs: string; from: string; to: string }) {
+  const [q, setQ] = useState("");
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { fail } = useToast();
+  const ask = () => {
+    setBusy(true);
+    setAnswer(null);
+    api.post<{ answer: string }>("/api/reports/ask", { question: q, from, to }).then((r) => setAnswer(r.answer)).catch(fail).finally(() => setBusy(false));
+  };
+  return (
+    <div className="panel stack" style={{ marginTop: "1rem" }}>
+      <h3>✨ {t("Ask about your figures")}</h3>
+      <div className="row">
+        <input style={{ flex: 1 }} placeholder={t("e.g. Which products sell worse on Mondays than on other days?")} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && q.length > 2 && ask()} />
+        <button className="btn primary" disabled={busy || q.length < 3} onClick={ask}>{busy ? t("Thinking…") : t("Ask")}</button>
+      </div>
+      {answer && <div className="ai-answer">{answer}</div>}
+    </div>
+  );
+}
+
+/** Saved report views, optionally e-mailed on a schedule. */
+export function SavedReports() {
+  const { fail } = useToast();
+  return (
+    <CrudPage
+      title={t("Saved & scheduled reports")}
+      path="saved-reports"
+      search={false}
+      fields={[
+        { key: "name", label: t("Name"), required: true, list: true },
+        { key: "report", label: t("Report"), type: "select", required: true, list: true, options: REPORTS.map((x) => ({ value: x.key, label: t(x.title) })) },
+        { key: "schedule", label: t("Send"), type: "select", required: true, list: true, options: [{ value: "none", label: t("never") }, { value: "daily", label: t("daily") }, { value: "weekly", label: t("weekly") }, { value: "monthly", label: t("monthly") }] },
+        { key: "format", label: t("Format"), type: "select", required: true, options: [{ value: "xlsx", label: "Excel" }, { value: "csv", label: "CSV" }] },
+        { key: "recipients", label: t("Recipients (e-mail)"), type: "tags", list: true },
+      ]}
+      defaults={{ schedule: "weekly", format: "xlsx", recipients: [], params: { range: "last_7_days" } }}
+      extraKeys={["params"]}
+      extraForm={(row, setRow) => (
+        <label className="stack" style={{ marginTop: "0.6rem" }}>
+          <span className="small muted">{t("Period")}</span>
+          <select value={row.params?.range ?? "last_7_days"} onChange={(e) => setRow({ ...row, params: { ...(row.params ?? {}), range: e.target.value } })}>
+            {["yesterday", "last_7_days", "last_30_days", "this_month", "last_month"].map((p) => <option key={p} value={p}>{t(p)}</option>)}
+          </select>
+        </label>
+      )}
+      rowActions={(row) => <button className="btn ghost" onClick={() => api.get<any>(`/api/saved-reports/${row.id}`).then((r) => download(`/api/reports/${r.report}/export?range=${r.params?.range ?? "last_7_days"}&format=${r.format}`, `${r.name}.${r.format}`)).catch(fail)}>⬇</button>}
+    />
   );
 }
