@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import type { FastifyInstance } from "fastify";
 import { createHmac } from "node:crypto";
 import { buildApp } from "../src/app.js";
@@ -33,16 +33,32 @@ const product = (name: string) => ctx.db.get<{ id: string; price: number }>("SEL
 const table = (name: string) => ctx.db.get<{ id: string; qr_token: string }>("SELECT id, qr_token FROM tables WHERE name = ?", name)!;
 const onHand = (productId: string, locationId: string) => ctx.db.get<{ on_hand: number }>("SELECT on_hand FROM inventory_levels WHERE product_id = ? AND location_id = ?", productId, locationId)?.on_hand ?? 0;
 
+const mocks: { mockRestore(): void }[] = [];
+
+/** Polls an assertion until it passes (for fire-and-forget integration calls). */
+async function waitFor(assertion: () => void, timeoutMs = 2000) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      return assertion();
+    } catch (e) {
+      if (Date.now() > end) throw e;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+}
+
 /** Replaces fetch for outgoing integration calls; returns the recorded requests. */
 function mockFetch(handler: (url: string, init: RequestInit) => { status?: number; body: unknown; type?: string }) {
   const calls: { url: string; init: RequestInit }[] = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+  const spy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     calls.push({ url, init: init ?? {} });
     const r = handler(url, init ?? {});
     const text = typeof r.body === "string" ? r.body : JSON.stringify(r.body);
     return new Response(text, { status: r.status ?? 200, headers: { "content-type": r.type ?? (typeof r.body === "string" ? "text/xml" : "application/json") } });
-  });
+  }) as typeof fetch);
+  mocks.push(spy);
   return calls;
 }
 
@@ -60,7 +76,7 @@ afterAll(async () => {
   await app.close();
 });
 afterEach(() => {
-  vi.restoreAllMocks();
+  while (mocks.length) mocks.pop()!.mockRestore();
 });
 
 describe("split pay at the table", () => {
@@ -150,7 +166,7 @@ describe("delivery platforms", () => {
     // kitchen bumps the ticket -> platform is told the order is ready
     const ticket = ctx.db.get<{ id: string }>("SELECT id FROM kitchen_tickets WHERE order_id = ?", d.order_id)!;
     ok(await call("POST", `/api/kitchen/tickets/${ticket.id}/status`, tokens.admin, { status: "ready" }));
-    await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/orders/wolt-o-1/ready"))).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/orders/wolt-o-1/ready"))).toBe(true));
 
     // duplicate webhook does not create a second order
     ok(await call("POST", url, undefined, payload, { "content-type": "application/json", "wolt-signature": createHmac("sha256", "wsec").update(payload).digest("hex") }));
@@ -161,7 +177,7 @@ describe("delivery platforms", () => {
     const calls = mockFetch(() => ({ body: {} }));
     const curry = product("Gemüse-Curry");
     ok(await call("POST", `/api/products/${curry.id}/sold-out`, tokens.admin, { soldOut: true }));
-    await vi.waitFor(() => expect(calls.some((c) => c.url.includes("/venues/venue-1/items") && String(c.init.body).includes(curry.id))).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url.includes("/venues/venue-1/items") && String(c.init.body).includes(curry.id))).toBe(true));
   });
 });
 

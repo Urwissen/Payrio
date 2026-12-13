@@ -11,6 +11,6 @@
     "noUncheckedIndexedAccess": false,
     "forceConsistentCasingInFileNames": true,
     "lib": ["ES2023"],
-    "types": ["node"]
+    "types": ["bun"]
   }
 }

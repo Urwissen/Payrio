@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts",
-    "seed": "tsx src/seed.ts",
-    "print-agent": "tsx src/print-agent.ts",
-    "test": "vitest run",
+    "dev": "bun --watch src/main.ts",
+    "start": "bun src/main.ts",
+    "seed": "bun src/seed.ts",
+    "print-agent": "bun src/print-agent.ts",
+    "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -23,11 +23,9 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
     "@types/nodemailer": "^8.0.2",
     "@types/ws": "^8.5.0",
-    "tsx": "^4.19.0",
     "typescript": "^5.7.0",
-    "vitest": "^4.0.0"
+    "@types/bun": "^1.4.5"
   }
 }

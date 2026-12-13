@@ -5,7 +5,7 @@
  * print jobs and sends the ESC/POS bytes to the network printers (raw TCP, usually port 9100).
  * Use it when the server runs in the cloud and cannot reach the printers directly.
  *
- *   PAYRIO_URL=https://pos.example.com PAYRIO_EMAIL=... PAYRIO_PASSWORD=... pnpm --filter @payrio/server print-agent
+ *   PAYRIO_URL=https://pos.example.com PAYRIO_EMAIL=... PAYRIO_PASSWORD=... bun run --filter @payrio/server print-agent
  */
 import { connect } from "node:net";
 

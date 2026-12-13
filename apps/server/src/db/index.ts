@@ -2,7 +2,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -16,17 +16,17 @@ const BOOLEAN_COLUMNS = new Set([
 export type Row = Record<string, unknown>;
 
 /**
- * Thin wrapper around node:sqlite. Converts between API objects and table rows:
+ * Thin wrapper around bun:sqlite (Bun's built-in SQLite driver). Converts between API objects and table rows:
  *  - `foo_json` columns are exposed as `foo` (parsed JSON)
  *  - boolean columns are exposed as true/false
  */
 export class Db {
-  readonly raw: DatabaseSync;
+  readonly raw: Database;
   private columnCache = new Map<string, Set<string>>();
 
   constructor(file = ":memory:") {
     if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
-    this.raw = new DatabaseSync(file);
+    this.raw = new Database(file, { create: true });
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(readFileSync(join(here, "schema.sql"), "utf8"));
   }
@@ -47,16 +47,16 @@ export class Db {
   }
 
   all<T = Row>(sql: string, ...params: unknown[]): T[] {
-    return (this.raw.prepare(sql).all(...(params.map(toSql) as SQLInputValue[])) as Row[]).map(fromRow) as T[];
+    return (this.raw.prepare(sql).all(...(params.map(toSql) as SQLQueryBindings[])) as Row[]).map(fromRow) as T[];
   }
 
   get<T = Row>(sql: string, ...params: unknown[]): T | undefined {
-    const row = this.raw.prepare(sql).get(...(params.map(toSql) as SQLInputValue[])) as Row | undefined;
+    const row = this.raw.prepare(sql).get(...(params.map(toSql) as SQLQueryBindings[])) as Row | null;
     return row ? (fromRow(row) as T) : undefined;
   }
 
   run(sql: string, ...params: unknown[]) {
-    return this.raw.prepare(sql).run(...(params.map(toSql) as SQLInputValue[]));
+    return this.raw.prepare(sql).run(...(params.map(toSql) as SQLQueryBindings[]));
   }
 
   /** Runs fn inside a transaction (nested calls use savepoints). */
@@ -120,7 +120,7 @@ export class Db {
   }
 
   getSetting<T>(key: string, fallback: T): T {
-    const row = this.raw.prepare("SELECT value_json FROM settings WHERE key = ?").get(key) as { value_json: string } | undefined;
+    const row = this.raw.prepare("SELECT value_json FROM settings WHERE key = ?").get(key) as { value_json: string } | null;
     return row ? (JSON.parse(row.value_json) as T) : fallback;
   }
 

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { createContext, Ctx, loadConfig } from "../src/context.js";

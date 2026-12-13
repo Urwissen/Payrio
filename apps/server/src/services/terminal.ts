@@ -156,7 +156,7 @@ export class ZvtTerminal implements PaymentTerminal {
       const timer = setTimeout(() => (socket.destroy(), reject(new Error("Terminal timeout"))), this.timeoutMs);
       const finish = () => (clearTimeout(timer), socket.end(), resolve({ frames }));
       socket.on("error", (e) => (clearTimeout(timer), reject(e)));
-      socket.on("data", (chunk) => {
+      socket.on("data", (chunk: Buffer) => {
         const parsed = parseFrames(Buffer.concat([buf, chunk]));
         buf = parsed.rest;
         for (const f of parsed.frames) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { amountForItems, applyTaxCountry, barcodeSvg, code128Pattern, ean13Pattern, equalShare, formatMoney, setCurrency, unclaimedQuantities, VAT_RATES, xlsxFiles } from "../src/index.js";
 
 describe("split pay", () => {
