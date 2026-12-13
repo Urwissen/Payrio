@@ -143,6 +143,8 @@ export function listOrders(ctx: Ctx, f: { locationId?: string; status?: string; 
 // ---------------------------------------------------------------------------
 
 export interface CreateOrderInput {
+  /** Optional client generated UUID (offline mode) */
+  id?: string;
   locationId: string;
   registerId?: string | null;
   type?: OrderType;
@@ -167,7 +169,9 @@ export function createOrder(ctx: Ctx, input: CreateOrderInput, employeeId?: stri
   }
   const register = input.registerId ? db.byId<{ training_mode: boolean }>("registers", input.registerId) : undefined;
   const type = input.type ?? (input.tableId ? "dine_in" : "retail");
+  if (input.id && db.byId("orders", input.id)) throw conflict("Order id already exists");
   const order = db.insert<OrderRow>("orders", {
+    ...(input.id ? { id: input.id } : {}),
     number: db.nextNumber(`order:${input.locationId}:${new Date().toISOString().slice(0, 10)}`),
     location_id: input.locationId,
     register_id: input.registerId ?? null,
@@ -644,9 +648,12 @@ export interface PaymentInput {
 
 export async function addPayment(ctx: Ctx, orderId: string, input: PaymentInput, user: User) {
   const { db } = ctx;
-  const order = db.byId<OrderRow>("orders", orderId);
+  let order = db.byId<OrderRow>("orders", orderId);
   if (!order) throw notFound("order");
   if (order.status !== "open" && order.status !== "parked") throw conflict(`Order is ${order.status}`);
+  // Orders without a register (e.g. legacy guest orders) are booked on the register that takes the payment.
+  if (!order.register_id && user.reg) order = db.update<OrderRow>("orders", orderId, { register_id: user.reg })!;
+  if (!order.employee_id && user.sub !== "guest") order = db.update<OrderRow>("orders", orderId, { employee_id: user.sub })!;
   const activeLines = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM order_lines WHERE order_id = ? AND status != 'voided'", orderId)!.n;
   if (!activeLines) throw badRequest("Order has no items");
 

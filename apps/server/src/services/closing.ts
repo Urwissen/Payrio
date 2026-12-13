@@ -219,7 +219,10 @@ export function dsfinvkExport(ctx: Ctx, from: string, to: string, registerId?: s
 }
 
 /** Minimal ZIP (store, no compression) so the export can be downloaded as one file. */
-export function zipFiles(files: Record<string, string>): Buffer {
+export function zipFiles(files: Record<string, string>, now = new Date()): Buffer {
+  // MS-DOS time and date fields for the file entries.
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
   const chunks: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
@@ -231,8 +234,9 @@ export function zipFiles(files: Record<string, string>): Buffer {
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0x0800, 6); // UTF-8 names
-    local.writeUInt16LE(0, 8);
-    local.writeUInt32LE(0, 10);
+    local.writeUInt16LE(0, 8); // stored, no compression
+    local.writeUInt16LE(dosTime, 10);
+    local.writeUInt16LE(dosDate, 12);
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(data.length, 22);
@@ -245,7 +249,8 @@ export function zipFiles(files: Record<string, string>): Buffer {
     cd.writeUInt16LE(20, 6);
     cd.writeUInt16LE(0x0800, 8);
     cd.writeUInt16LE(0, 10);
-    cd.writeUInt32LE(0, 12);
+    cd.writeUInt16LE(dosTime, 12);
+    cd.writeUInt16LE(dosDate, 14);
     cd.writeUInt32LE(crc, 16);
     cd.writeUInt32LE(data.length, 20);
     cd.writeUInt32LE(data.length, 24);

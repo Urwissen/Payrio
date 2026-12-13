@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { TseProvider } from "@payrio/core";
 import { Db } from "./db/index.js";
 import { SoftwareTse } from "./fiscal/software-tse.js";
@@ -22,7 +24,8 @@ export function loadConfig(env = process.env): AppConfig {
     port: Number(env.PORT ?? 3000),
     host: env.HOST ?? "0.0.0.0",
     directPrint: env.PAYRIO_DIRECT_PRINT === "1",
-    webDist: env.PAYRIO_WEB_DIST,
+    // Built web app served by the API server; defaults to apps/web/dist in the monorepo.
+    webDist: resolve(env.PAYRIO_WEB_DIST ?? fileURLToPath(new URL("../../web/dist", import.meta.url))),
     publicBaseUrl: env.PAYRIO_PUBLIC_URL ?? "http://localhost:5173",
   };
 }

@@ -149,6 +149,14 @@ export function seed(ctx: Ctx) {
     const cheese = db.insert<{ id: string }>("products", { name: "Bergkäse (kg)", kind: "weighted", category_id: deli, price: 2980, cost: 1500, plu: "12345", unit: "kg", vat_in_house: 2, vat_takeaway: 2, track_stock: true, available_online: false });
     db.insert("products", { name: "Olivenöl 0,5l", category_id: deli, price: 1190, cost: 550, sku: "OIL-05", barcode: generateInStoreEan(101), vat_in_house: 2, vat_takeaway: 2, track_stock: true, available_online: false, reorder_point: 6 });
 
+    // Location assortment: retail goods only in the store, food and drinks only in the bistro (gift cards everywhere).
+    const retailCats = [apparel, electronics, deli];
+    for (const p of db.all<{ id: string; price: number; category_id: string | null; kind: string }>("SELECT id, price, category_id, kind FROM products")) {
+      if (p.kind === "gift_card") continue;
+      const hiddenAt = retailCats.includes(p.category_id ?? "") ? bistro.id : store.id;
+      db.run("INSERT INTO product_location_prices (product_id, location_id, price, available) VALUES (?, ?, ?, 0)", p.id, hiddenAt, p.price);
+    }
+
     // Opening stock
     const stockUp = (productId: string, locationId: string, qty: number, cost: number) => moveStock(ctx, { productId, locationId, type: "receipt", quantity: qty, unitCost: cost, note: "Opening stock" });
     for (const v of db.all<{ id: string }>("SELECT id FROM products WHERE parent_id = ?", shirt.id)) stockUp(v.id, store.id, 8, 800);

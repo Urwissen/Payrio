@@ -127,7 +127,7 @@ export const RESOURCES: CrudResource[] = [
     table: "products",
     permission: "catalog.manage",
     softDelete: true,
-    filters: ["category_id", "kind", "parent_id", "barcode", "sku", "default_supplier_id"],
+    filters: ["category_id", "kind", "parent_id", "barcode", "sku", "default_supplier_id", "track_stock"],
     search: ["name", "sku", "barcode", "brand", "plu"],
     orderBy: "sort, name",
     onChange: notifyCatalog,

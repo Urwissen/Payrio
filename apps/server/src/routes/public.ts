@@ -35,6 +35,11 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
     };
   }
 
+  /** Guest orders are booked on the location's first live register so the TSE transaction starts with the order. */
+  function guestRegister(locationId: string) {
+    return db.get<{ id: string }>("SELECT id FROM registers WHERE location_id = ? AND active = 1 AND training_mode = 0 ORDER BY name LIMIT 1", locationId)?.id ?? null;
+  }
+
   function tableByToken(token: string) {
     const t = db.get<{ id: string; name: string; location_id: string; location_name: string }>(
       "SELECT t.id, t.name, f.location_id, l.name AS location_name FROM tables t JOIN floors f ON f.id = t.floor_id JOIN locations l ON l.id = f.location_id WHERE t.qr_token = ? AND t.active = 1",
@@ -62,7 +67,7 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = body(z.object({ lines: guestLines, guestName: z.string().max(60).optional() }), req.body);
     const settings = db.getSetting<{ autoSend?: boolean }>("online_ordering", { autoSend: true });
     let open = db.get<{ id: string }>("SELECT id FROM orders WHERE table_id = ? AND status = 'open'", t.id);
-    if (!open) open = orders.createOrder(ctx, { locationId: t.location_id, tableId: t.id, type: "dine_in", source: "qr", name: b.guestName ?? null }, null);
+    if (!open) open = orders.createOrder(ctx, { locationId: t.location_id, registerId: guestRegister(t.location_id), tableId: t.id, type: "dine_in", source: "qr", name: b.guestName ?? null }, null);
     await orders.addLines(ctx, open.id, b.lines, GUEST);
     if (settings.autoSend !== false) await orders.sendToKitchen(ctx, open.id);
     return publicOrder(open.id);
@@ -99,7 +104,7 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
     const locationId = param(req, "id");
     if (!db.byId("locations", locationId)) throw notFound("location");
     const customer = db.get<{ id: string }>("SELECT id FROM customers WHERE phone = ? OR (email = ? AND email IS NOT NULL)", b.phone, b.email ?? null);
-    const order = orders.createOrder(ctx, { locationId, type: b.type, source: "online", name: b.name, note: [b.phone, b.note].filter(Boolean).join(" | "), pickupAt: b.pickupAt ?? null, deliveryAddress: b.deliveryAddress ?? null, customerId: customer?.id ?? null }, null);
+    const order = orders.createOrder(ctx, { locationId, registerId: guestRegister(locationId), type: b.type, source: "online", name: b.name, note: [b.phone, b.note].filter(Boolean).join(" | "), pickupAt: b.pickupAt ?? null, deliveryAddress: b.deliveryAddress ?? null, customerId: customer?.id ?? null }, null);
     await orders.addLines(ctx, order.id, b.lines, GUEST);
     await orders.sendToKitchen(ctx, order.id);
     reply.code(201);

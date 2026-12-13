@@ -84,7 +84,7 @@ export function registerPosRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post("/api/orders", sell, async (req, reply) => {
     const b = body(
       z.object({
-        locationId: z.string().optional(), registerId: z.string().nullish(), type: orderType.optional(), tableId: z.string().nullish(), guests: z.number().int().min(0).optional(),
+        id: z.uuid().optional(), locationId: z.string().optional(), registerId: z.string().nullish(), type: orderType.optional(), tableId: z.string().nullish(), guests: z.number().int().min(0).optional(),
         name: z.string().nullish(), customerId: z.string().nullish(), note: z.string().nullish(), reservationId: z.string().nullish(), pickupAt: z.string().nullish(),
         lines: z.array(lineInput).optional(),
       }),
@@ -207,7 +207,11 @@ export function registerPosRoutes(app: FastifyInstance, ctx: Ctx) {
   });
   app.post("/api/orders/:id/print", sell, async (req) => {
     const b = body(z.object({ kind: z.enum(["receipt", "bill"]).default("receipt"), printerId: z.string().optional() }), req.body);
-    return b.kind === "bill" ? printInterimBill(ctx, param(req, "id")) : printReceipt(ctx, param(req, "id"), { printerId: b.printerId });
+    if (b.kind === "bill") return printInterimBill(ctx, param(req, "id"));
+    // A receipt printed again after payment is a copy and must be marked as such.
+    const status = db.byId<{ status: string }>("orders", param(req, "id"))?.status;
+    const isCopy = status === "paid" || status === "refunded" || status === "partially_refunded";
+    return printReceipt(ctx, param(req, "id"), { printerId: b.printerId, title: isCopy ? "KOPIE" : undefined });
   });
 
   /** Price preview without persisting (used offline-first by the client to cross check). */

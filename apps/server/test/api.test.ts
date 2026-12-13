@@ -347,6 +347,16 @@ describe("reservations, QR and online ordering", () => {
     expect(o.total).toBe(1390);
     expect(ctx.db.byId<{ source: string }>("orders", o.id)!.source).toBe("online");
   });
+  it("books guest orders on a register and signs them with the TSE when paid", async () => {
+    const o = ok(await call("POST", `/api/public/locations/${bistroId}/orders`, undefined, { type: "takeaway", name: "Erika", phone: "0170 444444", lines: [{ productId: product("Espresso").id, quantity: 1 }] }));
+    const row = ctx.db.byId<{ register_id: string | null }>("orders", o.id)!;
+    expect(row.register_id).toBeTruthy();
+    const paid = ok(await call("POST", `/api/orders/${o.id}/payments`, tokens.server, { method: "card" }));
+    expect(paid.status).toBe("paid");
+    expect(paid.employee_id).toBeTruthy();
+    const receipt = ok(await call("GET", `/api/orders/${o.id}/receipt`, tokens.server));
+    expect(receipt.tse?.signature).toBeTruthy();
+  });
 });
 
 describe("time clock", () => {

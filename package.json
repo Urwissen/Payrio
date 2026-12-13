@@ -2,7 +2,7 @@
   "name": "payrio",
   "private": true,
   "version": "0.1.0",
-  "description": "Payrio – Kassensystem für Gastronomie und Einzelhandel",
+  "description": "Payrio – point of sale for hospitality and retail",
   "packageManager": "pnpm@10.28.0",
   "engines": { "node": ">=22.13" },
   "scripts": {
