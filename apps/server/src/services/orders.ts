@@ -217,6 +217,8 @@ export function createOrder(ctx: Ctx, input: CreateOrderInput, employeeId?: stri
 }
 
 export interface AddLineInput {
+  /** Platform orders: the platform validated the options already, skip min/max checks */
+  lenientModifiers?: boolean;
   productId: string;
   quantity?: number;
   modifierIds?: string[];
@@ -291,7 +293,7 @@ export async function addLines(ctx: Ctx, orderId: string, items: AddLineInput[],
         if (sn.status !== "in_stock" && sn.status !== "returned") throw conflict(`Serial number ${item.serialNumber} is ${sn.status}`);
       }
 
-      const modifiers = resolveModifiers(db, product.id, item.modifierIds ?? []);
+      const modifiers = resolveModifiers(db, product.id, item.modifierIds ?? [], item.lenientModifiers);
       const category = product.category_id ? db.byId<{ kitchen_station_id: string | null; default_course: number | null }>("categories", product.category_id) : undefined;
       if (item.discount) checkOverride(db, user.perms, "pos.discount");
 
@@ -323,7 +325,7 @@ export async function addLines(ctx: Ctx, orderId: string, items: AddLineInput[],
   return full;
 }
 
-function resolveModifiers(db: Db, productId: string, modifierIds: string[]) {
+function resolveModifiers(db: Db, productId: string, modifierIds: string[], lenient = false) {
   const mods = modifierIds.map((id) => {
     const m = db.byId<{ id: string; group_id: string; name: string; price: Cents; product_id: string | null; active: boolean }>("modifiers", id);
     if (!m || !m.active) throw notFound(`modifier ${id}`);
@@ -335,6 +337,7 @@ function resolveModifiers(db: Db, productId: string, modifierIds: string[]) {
   );
   for (const g of groups) {
     const n = mods.filter((m) => m.group_id === g.id).length;
+    if (lenient) continue;
     if (n < g.min_select) throw badRequest(`Please choose at least ${g.min_select} from "${g.name}"`);
     if (g.max_select != null && n > g.max_select) throw badRequest(`Please choose at most ${g.max_select} from "${g.name}"`);
   }
@@ -679,7 +682,7 @@ export async function addPayment(ctx: Ctx, orderId: string, input: PaymentInput,
   if (order.status !== "open" && order.status !== "parked") throw conflict(`Order is ${order.status}`);
   // Orders without a register (e.g. legacy guest orders) are booked on the register that takes the payment.
   if (!order.register_id && user.reg) order = db.update<OrderRow>("orders", orderId, { register_id: user.reg })!;
-  if (!order.employee_id && user.sub !== "guest") order = db.update<OrderRow>("orders", orderId, { employee_id: user.sub })!;
+  if (!order.employee_id && user.sub !== "guest" && db.byId("employees", user.sub)) order = db.update<OrderRow>("orders", orderId, { employee_id: user.sub })!;
   const activeLines = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM order_lines WHERE order_id = ? AND status != 'voided'", orderId)!.n;
   if (!activeLines) throw badRequest("Order has no items");
 
@@ -887,7 +890,7 @@ export async function refundOrder(ctx: Ctx, orderId: string, input: RefundInput,
     const r = db.insert<OrderRow>("orders", {
       number: db.nextNumber(`order:${original.location_id}:${new Date().toISOString().slice(0, 10)}`),
       location_id: original.location_id, register_id: registerId, type: original.type, source: "pos",
-      customer_id: original.customer_id, employee_id: user.sub, refund_of: orderId, note: input.reason, training: original.training,
+      customer_id: original.customer_id, employee_id: db.byId("employees", user.sub) ? user.sub : null, refund_of: orderId, note: input.reason, training: original.training,
     });
     let total = 0;
     const taxes = new Map<VatId, Cents>();

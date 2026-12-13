@@ -12,7 +12,8 @@ export interface ReservationInput {
   tableIds?: string[];
   notes?: string | null;
   customerId?: string | null;
-  source?: "pos" | "online" | "phone" | "walk_in";
+  source?: "pos" | "online" | "phone" | "walk_in" | "google";
+  externalRef?: string | null;
   status?: string;
   deposit?: number;
   tags?: string[];
@@ -84,10 +85,27 @@ export function availability(ctx: Ctx, locationId: string, date: string, partySi
   for (let m = fh * 60 + fm; m <= th * 60 + tm; m += settings.slotMinutes) {
     const time = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
     const startsAt = localToIso(date, time);
-    const ok = new Date(startsAt) > new Date() && !!suggestTables(ctx, locationId, partySize, startsAt, settings.durationMinutes);
+    const ok = new Date(startsAt) > new Date() && pacingAllows(ctx, locationId, startsAt, partySize) && !!suggestTables(ctx, locationId, partySize, startsAt, settings.durationMinutes);
     slots.push({ time, available: ok });
   }
   return slots;
+}
+
+/**
+ * Table pacing: at most `pacing_covers` guests may start in the same 15 minute slot,
+ * so the kitchen is not hit by all tables at once (0 = unlimited).
+ */
+export function pacingAllows(ctx: Ctx, locationId: string, startsAt: string, partySize: number, excludeId?: string): boolean {
+  const loc = ctx.db.byId<{ pacing_covers: number }>("locations", locationId);
+  if (!loc?.pacing_covers) return true;
+  const t = new Date(startsAt).getTime();
+  const slotStart = new Date(t - (t % (15 * 60_000))).toISOString();
+  const slotEnd = new Date(t - (t % (15 * 60_000)) + 15 * 60_000).toISOString();
+  const covers = ctx.db.get<{ n: number }>(
+    `SELECT COALESCE(SUM(party_size), 0) AS n FROM reservations WHERE location_id = ? AND status IN ${ACTIVE} AND starts_at >= ? AND starts_at < ? AND id != ?`,
+    locationId, slotStart, slotEnd, excludeId ?? "",
+  )!.n;
+  return covers + partySize <= loc.pacing_covers;
 }
 
 /** Interprets date + time as Europe/Berlin wall clock time. */
@@ -102,9 +120,10 @@ export function createReservation(ctx: Ctx, input: ReservationInput) {
   if (input.partySize < 1) throw badRequest("Party size must be at least 1");
   const duration = input.durationMinutes ?? 120;
   let tableIds = input.tableIds ?? [];
+  if ((input.source === "online" || input.source === "google") && !pacingAllows(ctx, input.locationId, input.startsAt, input.partySize)) throw conflict("This time is fully booked");
   if (!tableIds.length && input.status !== "waitlist") {
     tableIds = suggestTables(ctx, input.locationId, input.partySize, input.startsAt, duration) ?? [];
-    if (!tableIds.length && input.source === "online") throw conflict("No table available at this time");
+    if (!tableIds.length && (input.source === "online" || input.source === "google")) throw conflict("No table available at this time");
   } else if (tableIds.length) {
     const busy = new Set(overlapping(ctx, input.locationId, new Date(input.startsAt), duration).flatMap((r) => r.table_ids));
     if (tableIds.some((t) => busy.has(t))) throw conflict("Table is already reserved at this time");
@@ -116,9 +135,10 @@ export function createReservation(ctx: Ctx, input: ReservationInput) {
   const r = ctx.db.insert<{ id: string }>("reservations", {
     location_id: input.locationId, customer_id: customerId, name: input.name, phone: input.phone, email: input.email,
     party_size: input.partySize, starts_at: input.startsAt, duration_minutes: duration, table_ids: tableIds,
-    status: input.status ?? "booked", source: input.source ?? "pos", deposit: input.deposit ?? 0, notes: input.notes, tags: input.tags ?? [],
+    status: input.status ?? "booked", source: input.source ?? "pos", external_ref: input.externalRef ?? null, deposit: input.deposit ?? 0, notes: input.notes, tags: input.tags ?? [],
   });
   ctx.events.publish({ type: "reservation.updated", locationId: input.locationId, reservationId: r.id });
+  ctx.events.domain("reservation.created", { id: r.id, locationId: input.locationId, partySize: input.partySize, startsAt: input.startsAt, source: input.source ?? "pos" });
   return ctx.db.byId("reservations", r.id);
 }
 
@@ -134,6 +154,7 @@ export function updateReservation(ctx: Ctx, id: string, patch: Partial<Reservati
     duration_minutes: patch.durationMinutes, table_ids: patch.tableIds, notes: patch.notes, status: patch.status, tags: patch.tags, deposit: patch.deposit,
   });
   ctx.events.publish({ type: "reservation.updated", locationId: r.location_id, reservationId: id });
+  ctx.events.domain("reservation.updated", { id, locationId: r.location_id, status: patch.status });
   return ctx.db.byId("reservations", id);
 }
 

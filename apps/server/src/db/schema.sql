@@ -267,7 +267,7 @@ CREATE TABLE IF NOT EXISTS serial_numbers (
   product_id TEXT NOT NULL REFERENCES products(id),
   serial TEXT NOT NULL,
   location_id TEXT REFERENCES locations(id),
-  status TEXT NOT NULL DEFAULT 'in_stock' CHECK (status IN ('in_stock', 'sold', 'returned', 'defective', 'in_transit')),
+  status TEXT NOT NULL DEFAULT 'in_stock' CHECK (status IN ('in_stock', 'sold', 'returned', 'defective', 'in_transit', 'returned_to_supplier')),
   order_id TEXT,
   purchase_order_id TEXT,
   warranty_until TEXT,

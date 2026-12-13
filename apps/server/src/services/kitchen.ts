@@ -65,5 +65,6 @@ export function bumpLine(ctx: Ctx, lineId: string) {
 export function setSoldOut(ctx: Ctx, productId: string, soldOut: boolean) {
   ctx.db.run("UPDATE products SET sold_out = ? WHERE id = ?", soldOut ? 1 : 0, productId);
   ctx.events.publish({ type: "catalog.updated" });
+  ctx.events.domain("product.updated", { id: productId, soldOut });
   return ctx.db.byId("products", productId);
 }

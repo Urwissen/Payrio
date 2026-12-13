@@ -29,6 +29,7 @@ export function moveStock(ctx: Ctx, m: MoveInput) {
       product_id: m.productId, location_id: m.locationId, type: m.type, quantity: delta, unit_cost: m.unitCost ?? level.avg_cost,
       reference_type: m.referenceType, reference_id: m.referenceId, employee_id: m.employeeId, note: m.note,
     });
+    ctx.events.domain("stock.changed", { productId: m.productId, locationId: m.locationId, onHand: level.on_hand + delta, type: m.type });
     return { onHand: level.on_hand + delta, avgCost: avg };
   });
 }

@@ -322,26 +322,10 @@ export function registerBackofficeRoutes(app: FastifyInstance, ctx: Ctx) {
 
   // ---------------------------------------------------------------- Reports
   const rep = perm("reports.view");
-  const reportHandlers: Record<string, (f: ReturnType<typeof range>, q: Record<string, string | undefined>) => unknown> = {
-    summary: (f) => reports.salesSummary(ctx, f),
-    period: (f, q) => reports.salesByPeriod(ctx, f, (q.granularity as "day") ?? "day"),
-    products: (f) => reports.salesByProduct(ctx, f),
-    categories: (f) => reports.salesByCategory(ctx, f),
-    employees: (f) => reports.salesByEmployee(ctx, f),
-    payments: (f) => reports.salesByPaymentMethod(ctx, f),
-    types: (f) => reports.salesByType(ctx, f),
-    exceptions: (f) => reports.exceptions(ctx, f),
-    kitchen: (f) => reports.kitchenPerformance(ctx, f),
-    labour: (f) => reports.labourReport(ctx, f),
-    abc: (f) => reports.abcAnalysis(ctx, f),
-    customers: (f) => reports.topCustomers(ctx, f),
-    reservations: (f) => reports.reservationStats(ctx, f),
-    inventory: (f) => reports.inventoryValuation(ctx, f.locationId),
-  };
   app.get("/api/reports/:name", rep, async (req, reply) => {
-    const handler = reportHandlers[param(req, "name")];
+    const handler = reports.REPORTS[param(req, "name")];
     if (!handler) throw notFound("report");
-    const data = handler(range(req), query(req));
+    const data = handler(ctx, range(req), query(req));
     if (query(req).format === "csv") {
       const rows = Array.isArray(data) ? data : [data];
       return reply.type("text/csv; charset=utf-8").header("content-disposition", `attachment; filename="${param(req, "name")}.csv"`).send(reports.toCsv(rows as Record<string, unknown>[]));

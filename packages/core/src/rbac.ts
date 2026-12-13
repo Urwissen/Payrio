@@ -25,6 +25,8 @@ export const PERMISSIONS = [
   "settings.manage",
   "fiscal.manage",
   "locations.manage",
+  "integrations.manage",
+  "marketing.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -33,7 +35,7 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: Permissi
   owner: { name: "Owner", permissions: [...PERMISSIONS] },
   manager: {
     name: "Manager",
-    permissions: PERMISSIONS.filter((p) => !["settings.manage", "fiscal.manage", "locations.manage"].includes(p)),
+    permissions: PERMISSIONS.filter((p) => !["settings.manage", "fiscal.manage", "locations.manage", "integrations.manage"].includes(p)),
   },
   cashier: { name: "Cashier", permissions: ["pos.sell", "pos.open_drawer", "pos.cash_management", "customers.manage"] },
   server: { name: "Server", permissions: ["pos.sell", "pos.transfer_table", "reservations.manage", "customers.manage"] },

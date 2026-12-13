@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Ctx } from "../context.js";
-import { badRequest, notFound } from "../errors.js";
+import { badRequest, conflict, notFound } from "../errors.js";
+import { onlineOrderSlotFree } from "../services/gastro.js";
 import * as orders from "../services/orders.js";
 import * as reservations from "../services/reservations.js";
 import { body, param, query } from "./util.js";
@@ -103,8 +104,9 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
     if (b.type === "delivery" && !b.deliveryAddress) throw badRequest("Delivery address required");
     const locationId = param(req, "id");
     if (!db.byId("locations", locationId)) throw notFound("location");
+    if (!onlineOrderSlotFree(ctx, locationId, b.pickupAt)) throw conflict("This time slot is fully booked. Please choose a later time.");
     const customer = db.get<{ id: string }>("SELECT id FROM customers WHERE phone = ? OR (email = ? AND email IS NOT NULL)", b.phone, b.email ?? null);
-    const order = orders.createOrder(ctx, { locationId, registerId: guestRegister(locationId), type: b.type, source: "online", name: b.name, note: [b.phone, b.note].filter(Boolean).join(" | "), pickupAt: b.pickupAt ?? null, deliveryAddress: b.deliveryAddress ?? null, customerId: customer?.id ?? null }, null);
+    const order = orders.createOrder(ctx, { locationId, registerId: guestRegister(locationId), type: b.type, source: "online", name: b.name, customerEmail: b.email ?? null, customerPhone: b.phone, note: [b.phone, b.note].filter(Boolean).join(" | "), pickupAt: b.pickupAt ?? null, deliveryAddress: b.deliveryAddress ?? null, customerId: customer?.id ?? null }, null);
     await orders.addLines(ctx, order.id, b.lines, GUEST);
     await orders.sendToKitchen(ctx, order.id);
     reply.code(201);

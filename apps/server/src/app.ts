@@ -11,6 +11,10 @@ import { registerResources } from "./routes/resources.js";
 import { registerPosRoutes } from "./routes/pos.js";
 import { registerBackofficeRoutes } from "./routes/backoffice.js";
 import { registerPublicRoutes } from "./routes/public.js";
+import { registerIntegrationRoutes } from "./routes/integrations.js";
+import { registerStorefrontRoutes } from "./routes/storefront.js";
+import { registerWebhookRoutes } from "./routes/webhooks.js";
+import { registerListeners } from "./listeners.js";
 
 declare module "fastify" {
   interface FastifyContextConfig {
@@ -23,9 +27,25 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}): Promi
   await app.register(cors, { origin: true });
   await app.register(websocket);
 
+  // Keep the raw JSON body: webhook signatures are computed over the exact bytes
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {
+    (req as { rawBody?: string }).rawBody = body as string;
+    if (!body) return done(null, {});
+    try {
+      done(null, JSON.parse(body as string));
+    } catch (e) {
+      (e as { statusCode?: number }).statusCode = 400;
+      done(e as Error, undefined);
+    }
+  });
+  registerListeners(ctx);
+
   app.setErrorHandler((err: Error & { statusCode?: number; details?: unknown; validation?: unknown }, _req, reply) => {
     const status = err instanceof HttpError ? err.statusCode : (err.statusCode ?? 500);
-    if (status >= 500) app.log.error(err);
+    if (status >= 500) {
+      app.log.error(err);
+      if (process.env.PAYRIO_DEBUG) console.error(err);
+    }
     const sqliteConstraint = /UNIQUE constraint failed: (\w+)\.(\w+)/.exec(err.message);
     if (sqliteConstraint) return reply.code(409).send({ error: `${sqliteConstraint[2]} already exists` });
     reply.code(status).send({ error: status >= 500 && !(err instanceof HttpError) ? "Internal server error" : err.message, details: (err as HttpError).details });
@@ -60,6 +80,9 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}): Promi
   registerPosRoutes(app, ctx);
   registerBackofficeRoutes(app, ctx);
   registerPublicRoutes(app, ctx);
+  registerIntegrationRoutes(app, ctx);
+  registerStorefrontRoutes(app, ctx);
+  registerWebhookRoutes(app, ctx);
 
   // Realtime updates for POS, kitchen displays and floor plans
   app.get("/ws", { websocket: true, config: { public: true } }, (socket, req) => {

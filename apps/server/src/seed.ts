@@ -170,6 +170,8 @@ export function seed(ctx: Ctx) {
     for (const p of db.all<{ id: string; cost: number }>("SELECT id, cost FROM products WHERE category_id = ? AND track_stock = 1", softDrinks)) stockUp(p.id, bistro.id, 96, p.cost);
 
     // Customers
+    // web shop: a few retail products are sold online as well
+    db.run("UPDATE products SET available_online = 1, slug = lower(replace(replace(sku, '_', '-'), ' ', '-')) WHERE sku IN ('USBC-1M', 'OIL-05') OR parent_id = ? OR id = ?", shirt.id, shirt.id);
     db.insert("customers", { customer_number: "K000001", first_name: "Julia", last_name: "Schneider", email: "julia@example.com", phone: "0170 1234567", loyalty_points: 340, lifetime_spend: 61_000, visit_count: 23, allergies: "Nüsse", marketing_opt_in: true });
     db.insert("customers", { customer_number: "K000002", company: "Agentur Blau GmbH", first_name: "Tom", last_name: "Blau", email: "office@agentur-blau.example", credit_limit: 100_000, vat_id: "DE987654321" });
     db.insert("customers", { customer_number: "K000003", first_name: "Lena", last_name: "Fischer", phone: "0151 7654321", loyalty_points: 1200, lifetime_spend: 250_000, visit_count: 80 });

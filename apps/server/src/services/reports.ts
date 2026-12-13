@@ -186,3 +186,88 @@ export function toCsv(rows: Record<string, unknown>[]): string {
   };
   return [cols.join(";"), ...rows.map((r) => cols.map((c) => esc(r[c])).join(";"))].join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// Report registry, drilldown, saved/scheduled reports
+// ---------------------------------------------------------------------------
+
+export type ReportParams = Record<string, string | undefined>;
+
+export const REPORTS: Record<string, (ctx: Ctx, f: ReportFilter, q: ReportParams) => unknown> = {
+  summary: (ctx, f) => salesSummary(ctx, f),
+  period: (ctx, f, q) => salesByPeriod(ctx, f, (q.granularity as "day") ?? "day"),
+  products: (ctx, f) => salesByProduct(ctx, f),
+  categories: (ctx, f) => salesByCategory(ctx, f),
+  employees: (ctx, f) => salesByEmployee(ctx, f),
+  payments: (ctx, f) => salesByPaymentMethod(ctx, f),
+  types: (ctx, f) => salesByType(ctx, f),
+  channels: (ctx, f) => salesByChannel(ctx, f),
+  exceptions: (ctx, f) => exceptions(ctx, f),
+  kitchen: (ctx, f) => kitchenPerformance(ctx, f),
+  labour: (ctx, f) => labourReport(ctx, f),
+  abc: (ctx, f) => abcAnalysis(ctx, f),
+  customers: (ctx, f) => topCustomers(ctx, f),
+  reservations: (ctx, f) => reservationStats(ctx, f),
+  inventory: (ctx, f) => inventoryValuation(ctx, f.locationId),
+  drilldown: (ctx, f, q) => drilldown(ctx, f, (q.dimension as DrillDimension) ?? "product", q.value ?? ""),
+};
+
+/** Sales per channel: POS, QR, web shop, delivery platforms, external shops. */
+export function salesByChannel(ctx: Ctx, f: ReportFilter) {
+  const { where, params } = scope(f);
+  return ctx.db.all(
+    `SELECT o.source AS channel, COUNT(CASE WHEN refund_of IS NULL THEN 1 END) AS orders, SUM(o.total) AS gross, ROUND(AVG(CASE WHEN refund_of IS NULL THEN o.total END)) AS average_ticket
+       FROM orders o WHERE ${where} GROUP BY 1 ORDER BY gross DESC`,
+    ...params,
+  );
+}
+
+export type DrillDimension = "product" | "category" | "employee" | "payment" | "hour" | "channel" | "type";
+
+/** The orders behind one row of a report (click on a row in the back office). */
+export function drilldown(ctx: Ctx, f: ReportFilter, dimension: DrillDimension, value: string) {
+  const { where, params } = scope(f);
+  const cond: Record<DrillDimension, string> = {
+    product: "EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.status != 'voided' AND (l.product_id = ? OR l.name = ?))",
+    category: "EXISTS (SELECT 1 FROM order_lines l JOIN products p ON p.id = l.product_id LEFT JOIN categories c ON c.id = p.category_id WHERE l.order_id = o.id AND (c.id = ? OR c.name = ?))",
+    employee: "(o.employee_id = ? OR ? = '')",
+    payment: "EXISTS (SELECT 1 FROM payments pay WHERE pay.order_id = o.id AND pay.method = ? AND ? = ?)",
+    hour: "strftime('%H', o.closed_at, 'localtime') = ? AND ? = ?",
+    channel: "o.source = ? AND ? = ?",
+    type: "o.type = ? AND ? = ?",
+  };
+  const extra = dimension === "payment" || dimension === "hour" || dimension === "channel" || dimension === "type" ? [value, value, value] : [value, value];
+  return ctx.db.all(
+    `SELECT o.id, o.number, o.receipt_number, o.closed_at, o.type, o.source, o.total, o.tip, o.guests, e.first_name AS employee, t.name AS table_name
+       FROM orders o LEFT JOIN employees e ON e.id = o.employee_id LEFT JOIN tables t ON t.id = o.table_id
+      WHERE ${where} AND ${cond[dimension]} ORDER BY o.closed_at DESC LIMIT 500`,
+    ...params,
+    ...extra,
+  );
+}
+
+/** Date range for a saved report ("last_7_days" ...), in UTC days. */
+export function presetRange(preset: string, now = new Date()): { from: string; to: string } {
+  const day = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const today = day(now);
+  const add = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
+  switch (preset) {
+    case "yesterday": return { from: add(today, -1).toISOString(), to: today.toISOString() };
+    case "last_7_days": return { from: add(today, -7).toISOString(), to: today.toISOString() };
+    case "last_30_days": return { from: add(today, -30).toISOString(), to: today.toISOString() };
+    case "this_month": return { from: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)).toISOString(), to: add(today, 1).toISOString() };
+    case "last_month": return { from: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1)).toISOString(), to: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)).toISOString() };
+    default: return { from: today.toISOString(), to: add(today, 1).toISOString() };
+  }
+}
+
+/** Flattens report output into rows for CSV/XLSX. */
+export function reportRows(data: unknown): Record<string, unknown>[] {
+  if (Array.isArray(data)) return data as Record<string, unknown>[];
+  if (data && typeof data === "object") {
+    const flat: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(data)) if (typeof v !== "object" || v === null) flat[k] = v;
+    return [flat];
+  }
+  return [];
+}
