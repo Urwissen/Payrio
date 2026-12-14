@@ -12,6 +12,8 @@ import { scanLossPatterns } from "./services/losscontrol.js";
 import { generateControlChecks } from "./services/controls.js";
 import { pollIncomingWaybills } from "./services/waybills.js";
 import { snapshotForecasts } from "./services/forecast.js";
+import { refreshAllSignals } from "./services/market.js";
+import { publishDuePosts } from "./services/social.js";
 import { hygieneReminders } from "./services/quality.js";
 import { autoReorderJob } from "./services/reorder.js";
 import { trainingReminders } from "./services/training.js";
@@ -45,6 +47,9 @@ export const JOBS: Job[] = [
   { name: "review_requests", everyMinutes: 60, run: (ctx) => requestReviews(ctx) },
   // forecast of the coming days (refreshes weather) kept for accuracy tracking
   { name: "forecast_snapshots", everyMinutes: 60 * 6, run: (ctx) => snapshotForecasts(ctx) },
+  // external signals (events nearby, school holidays, trends) and scheduled social media posts
+  { name: "market_signals", everyMinutes: 60 * 12, run: (ctx) => refreshAllSignals(ctx) },
+  { name: "social_posts", everyMinutes: 5, run: (ctx) => publishDuePosts(ctx) },
   { name: "campaigns", everyMinutes: 60 * 24, run: (ctx) => runAutomatedCampaigns(ctx) },
   { name: "subscriptions", everyMinutes: 60 * 6, run: (ctx) => runSubscriptions(ctx) },
   { name: "scheduled_reports", everyMinutes: 60, run: (ctx) => sendScheduledReports(ctx) },

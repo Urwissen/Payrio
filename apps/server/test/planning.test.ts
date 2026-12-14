@@ -245,3 +245,90 @@ describe("assistant", () => {
     expect(seen.is_error).toBe(true);
   });
 });
+
+describe("market signals, recommendations and social planner", () => {
+  it("fills demo signals and links trends to the menu", async () => {
+    const r = ok(await call<any>("GET", `/api/market/signals?location_id=${bistroId}`, admin));
+    expect(r.sources.demoData).toBe(true);
+    expect(r.sources.events).toBeNull();
+    const kinds = new Set(r.signals.map((s: any) => s.kind));
+    expect(kinds.has("local_event")).toBe(true);
+    expect(kinds.has("food_trend") || kinds.has("drink_trend")).toBe(true);
+    expect(r.signals.every((s: any) => s.simulated)).toBe(true);
+  });
+
+  it("applies an event nearby to the forecast day", async () => {
+    const day = localDay(5).iso;
+    ctx.db.run("DELETE FROM market_signals WHERE location_id = ? AND kind = 'local_event'", bistroId);
+    ctx.db.insert("market_signals", { location_id: bistroId, kind: "local_event", source: "predicthq", external_id: "t1", title: "Heimspiel Test", category: "sports", starts_on: day, ends_on: day, attendance: 40000, distance_km: 0.8, impact_percent: 30, status: "active", simulated: false });
+    const f = ok(await call<any>("GET", `/api/planning/forecast?location_id=${bistroId}&from=${day}&days=1`, admin));
+    const d = f.days[0];
+    expect(d.signals.events[0]).toMatchObject({ title: "Heimspiel Test", impact_percent: 30 });
+    if (!d.closed) expect(d.factors.some((x: any) => x.label.includes("Heimspiel Test") && x.factor === 1.3)).toBe(true);
+    // ignoring the event removes the factor
+    const sig = ctx.db.get<{ id: string }>("SELECT id FROM market_signals WHERE external_id = 't1'")!;
+    ok(await call("PUT", `/api/market/signals/${sig.id}`, admin, { status: "ignored" }));
+    const f2 = ok(await call<any>("GET", `/api/planning/forecast?location_id=${bistroId}&from=${day}&days=1`, admin));
+    expect(f2.days[0].signals.events).toEqual([]);
+    ok(await call("PUT", `/api/market/signals/${sig.id}`, admin, { status: "active" }));
+  });
+
+  it("raises expected product quantities for a trending menu item", async () => {
+    const tue = [1, 2, 3, 4, 5, 6, 7].map(localDay).find((x) => x.date.getDay() === 2)!.iso;
+    ctx.db.run("DELETE FROM market_signals WHERE location_id = ? AND kind IN ('food_trend','drink_trend','search_trend')", bistroId);
+    const before = ok(await call<any>("GET", `/api/planning/demand?location_id=${bistroId}&from=${tue}&days=1`, admin)).products.find((p: any) => p.name === "Payrio Burger").quantity;
+    ctx.db.insert("market_signals", { location_id: bistroId, kind: "food_trend", source: "ai_scan", external_id: "burger", title: "Burger-Boom", keyword: "Burger", category: "food", change_percent: 80, score: 80, status: "active", simulated: false });
+    const after = ok(await call<any>("GET", `/api/planning/demand?location_id=${bistroId}&from=${tue}&days=1`, admin)).products.find((p: any) => p.name === "Payrio Burger");
+    expect(after.quantity).toBeGreaterThan(before * 1.15);
+    expect(after.trend).toMatchObject({ title: "Burger-Boom", factor: 1.2 });
+  });
+
+  it("derives recommendations and lets the team close them", async () => {
+    const r = ok(await call<any>("GET", `/api/market/recommendations?location_id=${bistroId}`, admin));
+    expect(r.recommendations.length).toBeGreaterThan(0);
+    expect(r.recommendations.every((x: any) => x.title && x.steps.length && ["staff", "purchasing", "menu", "marketing", "operations"].includes(x.category))).toBe(true);
+    expect(r.recommendations.some((x: any) => x.key.startsWith("trend-up:"))).toBe(true);
+    const first = r.recommendations[0];
+    ok(await call("PUT", `/api/market/recommendations/state?location_id=${bistroId}`, admin, { key: first.key, status: "done" }));
+    const again = ok(await call<any>("GET", `/api/market/recommendations?location_id=${bistroId}`, admin));
+    expect(again.recommendations.find((x: any) => x.key === first.key).status).toBe("done");
+  });
+
+  it("suggests posts, plans and publishes them (demo mode)", async () => {
+    const s = ok(await call<any>("GET", `/api/social/suggestions?location_id=${bistroId}`, admin));
+    expect(s.publishing).toBeNull();
+    expect(s.suggestions.length).toBeGreaterThan(0);
+    const sug = s.suggestions.find((x: any) => x.topic === "trend") ?? s.suggestions[0];
+    expect(sug.hashtags.length).toBeGreaterThan(0);
+    expect(sug.caption.length).toBeGreaterThan(20);
+    const post = ok(await call<any>("POST", `/api/social/posts?location_id=${bistroId}`, admin, { suggestion_key: sug.key, caption: sug.caption, hashtags: sug.hashtags, channels: ["instagram", "tiktok"], scheduled_at: `${sug.date}T${sug.time}` }));
+    expect(post.status).toBe("scheduled");
+    // the same suggestion is not planned twice
+    const dup = ok(await call<any>("POST", `/api/social/posts?location_id=${bistroId}`, admin, { suggestion_key: sug.key, caption: "x" }));
+    expect(dup.id).toBe(post.id);
+    const after = ok(await call<any>("GET", `/api/social/suggestions?location_id=${bistroId}`, admin));
+    expect(after.suggestions.find((x: any) => x.key === sug.key).planned).toBe(true);
+    const pub = ok(await call<any>("POST", `/api/social/posts/${post.id}/publish`, admin));
+    expect(pub.status).toBe("published");
+    expect(pub.results.find((r: any) => r.channel === "instagram").simulated).toBe(true);
+    expect(pub.results.find((r: any) => r.channel === "tiktok").manual).toBe(true);
+    expect((await call("PUT", `/api/social/posts/${post.id}`, admin, { caption: "neu" })).status).toBe(409);
+  });
+
+  it("publishes scheduled posts when they are due and imports events", async () => {
+    const { publishDuePosts } = await import("../src/services/social.js");
+    const p = ok(await call<any>("POST", `/api/social/posts?location_id=${bistroId}`, admin, { caption: "Fällig", scheduled_at: "2020-01-01T10:00", channels: ["facebook"] }));
+    await publishDuePosts(ctx);
+    expect(ctx.db.get<{ status: string }>("SELECT status FROM social_posts WHERE id = ?", p.id)!.status).toBe("published");
+    const sig = ctx.db.get<{ id: string }>("SELECT id FROM market_signals WHERE external_id = 't1'")!;
+    const ev = ok(await call<any>("POST", `/api/market/signals/${sig.id}/event`, admin));
+    expect(ev.name).toBe("Heimspiel Test");
+    expect(ev.impact_percent).toBe(30);
+    expect(ev.tasks.length).toBeGreaterThan(0);
+  });
+
+  it("exposes the tools to the assistant", async () => {
+    const { TOOLS } = await import("../src/services/assistant.js");
+    for (const n of ["market_signals", "recommendations", "social_plan"]) expect(TOOLS.some((t) => t.name === n)).toBe(true);
+  });
+});

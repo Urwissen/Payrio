@@ -66,6 +66,19 @@ Voraussetzungen: Anthropic API-Schlüssel unter Integrationen → Claude AI (ode
 - Integrationen → Wetter (Open-Meteo): ohne Schlüssel die freie, nicht-kommerzielle API;
   für gewerbliche Nutzung einen Open-Meteo API-Schlüssel eintragen.
 
+## Externe Signale und Social Media
+
+Integrationen → *Marktsignale*: PredictHQ-Token (Events mit erwarteter Besucherzahl) oder Ticketmaster-Key,
+OpenHolidays (Schulferien, kostenlos, braucht das Bundesland im Prognose-Profil), SerpApi-Key (Google Trends für
+Bestseller und eigene Suchbegriffe), „Trends per Claude-Websuche" (Food, Getränke, Social). Wo kein Schlüssel
+hinterlegt ist, erzeugt der Simulator deterministische Demodaten (`simulated = 1`, in der Oberfläche als „Demo" markiert).
+Der Job `market_signals` lädt alle 12 Stunden neu.
+
+- Event-Wirkung: `eventImpactPercent()` (Besucher, Entfernung, Kategorie), begrenzt auf 60 %, mehrere Events am Tag mit abnehmender Wirkung; als Tagesfaktor in der Prognose.
+- Trend-Wirkung: `trendDemandFactor()` (−15 % bis +25 %) auf die Mengen passender Karten-Artikel im Waren-/Zutatenbedarf.
+- Empfehlungen: `services/recommendations.ts` (Personal, Einkauf, Karte, Marketing, Betrieb) mit Schritten, Gründen und Umsatzwirkung.
+- Social: `services/social.ts`; Veröffentlichung über Integrationen → *Social Media* (Seiten-Token, Facebook-Seiten-ID, Instagram-Business-ID; Instagram braucht eine Bild-/Video-URL). Der Job `social_posts` veröffentlicht fällige Beiträge.
+
 ## API
 
 | Methode | Pfad | |
@@ -77,6 +90,15 @@ Voraussetzungen: Anthropic API-Schlüssel unter Integrationen → Claude AI (ode
 | GET | `/api/planning/briefing?location_id` | Tagesbriefing |
 | GET | `/api/planning/calendar?location_id&from&to` | Feiertage & Anlässe |
 | GET/PUT | `/api/planning/profile?location_id` | Prognose-Profil |
+| GET | `/api/market/signals?location_id&kind` | Marktsignale (Events, Schulferien, Trends) + betroffene Artikel |
+| POST | `/api/market/refresh?location_id` | Signale jetzt neu laden |
+| PUT | `/api/market/signals/:id` | `status` active/ignored, `impact_percent` |
+| POST | `/api/market/signals/:id/event` | Event aus Signal in den Eventplaner übernehmen |
+| GET | `/api/market/recommendations?location_id` | Handlungsempfehlungen |
+| PUT | `/api/market/recommendations/state` | `{key, status: done\|dismissed\|null}` |
+| GET | `/api/social/suggestions?location_id` | Beitragsvorschläge |
+| GET/POST/PUT/DELETE | `/api/social/posts[/:id]` | Social-Media-Plan |
+| POST | `/api/social/posts/:id/publish` | Jetzt veröffentlichen (Meta Graph API, ohne Token Demo) |
 | CRUD | `/api/events` | Events |
 | GET | `/api/events/:id/plan` | Eventplan |
 | POST | `/api/events/:id/tasks/:taskId` | Aufgabe abhaken |

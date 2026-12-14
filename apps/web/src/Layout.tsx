@@ -32,6 +32,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { to: "/admin/assistant", label: "✨ Assistant", perm: "reports.view" },
       { to: "/admin/forecast", label: "Forecast & staffing", perm: "reports.view" },
+      { to: "/admin/market", label: "Market & actions", perm: "reports.view" },
+      { to: "/admin/social", label: "Social media", perm: "reports.view" },
       { to: "/admin/events", label: "Events", perm: "reports.view" },
     ],
   },

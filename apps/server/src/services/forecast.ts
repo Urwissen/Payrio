@@ -5,6 +5,7 @@ import {
 import type { Ctx } from "../context.js";
 import { notFound } from "../errors.js";
 import { getIntegration } from "../integrations/config.js";
+import { productTrends, signalsByDate } from "./market.js";
 import { geocode, logWeatherError, refreshForecastWeather, refreshObservedWeather, storedWeather, WeatherDay, weatherEnabled, weatherText } from "../integrations/weather.js";
 
 /**
@@ -154,11 +155,27 @@ export async function ensureWeather(ctx: Ctx, p: LocationProfile, historyFrom: s
 
 // ---------------------------------------------------------------------------- forecast
 
+/**
+ * Day factors for local events found by the market signals. Several events on one day add up
+ * with diminishing effect and are capped at +60 %.
+ */
+function externalFactors(events: { title: string; impact_percent: number }[]): { label: string; factor: number }[] {
+  if (!events.length) return [];
+  const sorted = [...events].sort((a, b) => b.impact_percent - a.impact_percent);
+  let total = 0;
+  sorted.forEach((e, i) => (total += e.impact_percent / (i + 1)));
+  const factor = 1 + Math.min(60, total) / 100;
+  const label = sorted.length === 1 ? `🎟️ ${sorted[0].title}` : `🎟️ ${sorted[0].title} +${sorted.length - 1}`;
+  return [{ label, factor: Math.round(factor * 1000) / 1000 }];
+}
+
 export interface ForecastDay extends DayForecast {
   weather: (WeatherDay & { text: string }) | null;
   calendar: string[];
   events: { id: string; name: string; kind: string; expected_guests: number | null; impact_percent: number | null }[];
   reservations: { count: number; covers: number };
+  /** external signals of the day: local events nearby (with expected impact) and school holidays */
+  signals: { events: { id: string; title: string; category: string; impact_percent: number; attendance: number | null; distance_km: number | null; simulated: boolean }[]; school_holiday: string | null };
 }
 
 export interface ForecastResult {
@@ -218,8 +235,10 @@ export async function forecastRange(ctx: Ctx, opts: { locationId: string; from?:
   const eventsByDate = new Map<string, EventRow[]>();
   for (const e of events) for (const d of eventDates(e)) eventsByDate.set(d, [...(eventsByDate.get(d) ?? []), e]);
 
+  const external = signalsByDate(ctx, opts.locationId, historyFrom, to);
   const tagsFor = (date: string) => {
     const tags = [...(cal.get(date)?.tags ?? []), ...weatherTags(weather.get(date))];
+    if (external.get(date)?.schoolHoliday) tags.push("school_holiday");
     for (const e of eventsByDate.get(date) ?? []) {
       if (e.kind === "closure") tags.push("closure");
       else if (ADDITIVE.has(e.kind)) tags.push(`event:${e.kind}`);
@@ -254,7 +273,10 @@ export async function forecastRange(ctx: Ctx, opts: { locationId: string; from?:
       date: d,
       tags,
       closed,
-      extraFactors: evs.filter((e) => !ADDITIVE.has(e.kind) && e.kind !== "closure" && e.impact_percent != null).map((e) => ({ label: e.name, factor: 1 + (e.impact_percent ?? 0) / 100 })),
+      extraFactors: [
+        ...evs.filter((e) => !ADDITIVE.has(e.kind) && e.kind !== "closure" && e.impact_percent != null).map((e) => ({ label: e.name, factor: 1 + (e.impact_percent ?? 0) / 100 })),
+        ...externalFactors(external.get(d)?.events ?? []),
+      ],
       extraDemand: evs.filter((e) => ADDITIVE.has(e.kind) && (e.expected_guests ?? 0) > 0).map((e) => {
         const g = e.expected_guests! / eventDates(e).length;
         const perGuest = Math.max(e.ticket_price ?? 0, spendPerGuest);
@@ -283,6 +305,7 @@ export async function forecastRange(ctx: Ctx, opts: { locationId: string; from?:
       calendar: cal.get(d.date)?.names ?? [],
       events: (eventsByDate.get(d.date) ?? []).map((e) => ({ id: e.id, name: e.name, kind: e.kind, expected_guests: e.expected_guests, impact_percent: e.impact_percent })),
       reservations: { count: r.count, covers: r.covers ?? 0 },
+      signals: { events: external.get(d.date)?.events ?? [], school_holiday: external.get(d.date)?.schoolHoliday ?? null },
     };
     // booked covers are a floor: reservations plus a share of walk-ins
     if (!d.closed && r.covers && r.covers * 1.1 > d.guests && d.guests > 0) {
@@ -376,6 +399,8 @@ export interface ProductDemand {
   name: string;
   unit: string;
   quantity: number;
+  /** a food/drink/search trend changed the expected quantity */
+  trend?: { title: string; factor: number; change_percent: number | null };
 }
 
 export interface IngredientNeed extends ProductDemand {
@@ -432,9 +457,16 @@ export function productDemandFor(ctx: Ctx, locationId: string, days: ForecastDay
     p.quantity += q;
     products.set(id, p);
   };
+  // trends shift the product mix of future days
+  const today = todayLocal();
+  const trends = new Map(productTrends(ctx, locationId).map((t) => [t.product_id, t]));
   for (const d of days) {
     if (d.closed && !d.extra.length) continue;
-    for (const [id, r] of rateFor(d.weekday)) add(id, r.name, r.unit, r.perOrder * d.orders);
+    for (const [id, r] of rateFor(d.weekday)) add(id, r.name, r.unit, r.perOrder * d.orders * (d.date >= today ? (trends.get(id)?.factor ?? 1) : 1));
+  }
+  for (const [id, t] of trends) {
+    const p = products.get(id);
+    if (p && t.factor !== 1) p.trend = { title: t.signal.title, factor: t.factor, change_percent: t.signal.change_percent };
   }
   for (const x of extra) {
     const p = ctx.db.get<{ name: string; unit: string }>("SELECT name, unit FROM products WHERE id = ?", x.productId);

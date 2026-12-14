@@ -124,6 +124,15 @@ export async function briefing(ctx: Ctx, locationId: string, opts: { refreshWeat
   for (const e of upcomingEvents(ctx, 30, locationId).filter((x) => x.overdue_tasks.length))
     insights.push({ severity: "warning", topic: "events", title: tr("overdue", { name: e.name, n: e.overdue_tasks.length }), detail: e.overdue_tasks.slice(0, 4).join(" · "), link: `/admin/events/${e.id}` });
 
+  // events nearby in the next 7 days
+  const nearby = f.days.slice(0, 7).flatMap((d) => d.signals.events.map((e) => ({ d, e }))).filter(({ e }) => e.impact_percent >= 8);
+  const seenEv = new Set<string>();
+  for (const { d, e } of nearby) {
+    if (seenEv.has(e.id)) continue;
+    seenEv.add(e.id);
+    insights.push({ severity: "opportunity", topic: "events", title: `${weekday(d.date)}: ${e.title}`, detail: `+${e.impact_percent} %${e.attendance ? `, ca. ${e.attendance.toLocaleString(LOCALE_TAGS[lang])}` : ""}${e.distance_km != null ? `, ${e.distance_km} km` : ""}`, link: "/admin/market" });
+  }
+
   const order = { warning: 0, opportunity: 1, info: 2 };
   insights.sort((a, b) => order[a.severity] - order[b.severity]);
   return {

@@ -87,6 +87,7 @@ export const FACTOR_PRIORS: Record<string, { factor: number; label: string }> = 
   "event:fair": { factor: 1.1, label: "Messe" },
   "event:local_event": { factor: 1.05, label: "Lokales Event" },
   "event:promotion": { factor: 1.08, label: "Aktion" },
+  school_holiday: { factor: 0.97, label: "Schulferien" },
 };
 const DEFAULT_HOLIDAY_PRIOR = 0.95;
 /** weight of the prior in "virtual samples" */
