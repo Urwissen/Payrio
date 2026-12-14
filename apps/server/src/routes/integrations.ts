@@ -13,6 +13,7 @@ import { JOBS, runDueJobs } from "../jobs.js";
 import { zipFiles } from "../services/closing.js";
 import * as accounting from "../services/accounting.js";
 import * as delivery from "../services/delivery.js";
+import * as quality from "../services/quality.js";
 import * as gastro from "../services/gastro.js";
 import { feeds } from "../services/google-reserve.js";
 import * as marketing from "../services/marketing.js";
@@ -254,8 +255,17 @@ export function registerIntegrationRoutes(app: FastifyInstance, ctx: Ctx) {
 
   // ------------------------------------------------------------ hospitality: tasks, Google feeds
   registerCrud(app, ctx, {
-    path: "task-lists", table: "task_lists", permission: "employees.manage", filters: ["location_id", "active"], orderBy: "name",
-    schema: z.object({ location_id: z.string().nullish(), name: z.string().min(1), role_id: z.string().nullish(), items: z.array(z.object({ id: z.string(), text: z.string().min(1), proof: z.enum(["none", "photo", "signature", "number"]).default("none") })), schedule: z.object({ days: z.array(z.number().int().min(0).max(6)), time: z.string().regex(/^\d{2}:\d{2}$/) }).nullish(), active: z.boolean().default(true) }) as never,
+    path: "task-lists", table: "task_lists", permission: "employees.manage", filters: ["location_id", "active", "run_on", "category"], orderBy: "name",
+    schema: z.object({
+      location_id: z.string().nullish(), name: z.string().min(1), role_id: z.string().nullish(),
+      items: z.array(z.object({ id: z.string(), text: z.string().min(1), proof: z.enum(["none", "photo", "signature", "number"]).default("none"), min: z.number().nullish(), max: z.number().nullish(), unit: z.string().nullish(), hint: z.string().nullish() })),
+      schedule: z.object({ days: z.array(z.number().int().min(0).max(6)), time: z.string().regex(/^\d{2}:\d{2}$/) }).nullish(),
+      run_on: z.enum(["schedule", "manual", "clock_in", "clock_out", "interval"]).default("schedule"),
+      interval_minutes: z.number().int().min(5).max(24 * 60).nullish(),
+      blocking: z.boolean().default(false),
+      category: z.enum(["general", "opening", "closing", "haccp", "hygiene", "shift", "cleaning"]).default("general"),
+      active: z.boolean().default(true),
+    }) as never,
   });
   app.get("/api/task-runs", async (req) => {
     const q = query(req);
@@ -264,10 +274,14 @@ export function registerIntegrationRoutes(app: FastifyInstance, ctx: Ctx) {
     if (q.location_id) (where.push("r.location_id = ?"), p.push(q.location_id));
     if (q.status) (where.push("r.status = ?"), p.push(q.status));
     if (q.date) (where.push("substr(r.due_at, 1, 10) = ?"), p.push(q.date));
-    return db.all(`SELECT r.*, l.name, l.items_json FROM task_runs r JOIN task_lists l ON l.id = r.list_id WHERE ${where.join(" AND ")} ORDER BY r.due_at DESC LIMIT 200`, ...p);
+    if (q.id) (where.push("r.id = ?"), p.push(q.id));
+    return db.all(`SELECT r.*, l.name, l.items_json, l.category, l.run_on, e.first_name AS assignee FROM task_runs r JOIN task_lists l ON l.id = r.list_id LEFT JOIN employees e ON e.id = r.assigned_to WHERE ${where.join(" AND ")} ORDER BY r.due_at DESC LIMIT 200`, ...p);
   });
   app.post("/api/task-lists/:id/start", async (req) => gastro.startTaskRun(ctx, param(req, "id"), user(req).sub));
-  app.post("/api/task-runs/:id/items/:itemId", async (req) => gastro.completeTaskItem(ctx, param(req, "id"), param(req, "itemId"), user(req).sub, body(z.object({ proof: z.union([z.string(), z.number()]).nullish() }), req.body).proof));
+  app.post("/api/task-runs/:id/items/:itemId", async (req) => {
+    const b = body(z.object({ proof: z.union([z.string(), z.number()]).nullish(), correctiveAction: z.string().max(500).nullish() }), req.body);
+    return quality.completeItem(ctx, param(req, "id"), param(req, "itemId"), user(req).sub, b.proof, b.correctiveAction);
+  });
   app.get("/api/google-reserve/feeds", admin, async () => feeds(ctx));
 
   // ------------------------------------------------------------ marketing

@@ -27,6 +27,10 @@ import { Campaigns, Outbox, Reviews, Segments, TaskLists } from "./pages/backoff
 import { Assistant } from "./pages/planning/Assistant";
 import { ForecastPage } from "./pages/planning/Forecast";
 import { EventDetail, EventsPage } from "./pages/planning/Events";
+import { CountAnalysis, FoodCost, MenuEngineering, PrepList, Reorder, Waste } from "./pages/backoffice/CostControl";
+import { Absences, HaccpLog, LiveLabour, StaffPlanner, TeamQuality } from "./pages/backoffice/Team";
+import { TeamApp } from "./pages/team/TeamApp";
+import { Kiosk } from "./pages/Kiosk";
 
 /** Redirects to the login when nobody is signed in, and hides pages the employee may not open. */
 function Protected({ perm, children }: { perm?: string; children: ReactNode }) {
@@ -69,6 +73,9 @@ export function App() {
         <Route path="/unsubscribe/:id" element={<UnsubscribePage />} />
         <Route path="/display/:registerId" element={<Protected><CustomerDisplay /></Protected>} />
 
+        <Route path="/team" element={<TeamApp />} />
+        <Route path="/prep" element={<Protected><PrepList standalone /></Protected>} />
+        <Route path="/kiosk" element={<Protected perm="pos.sell"><Kiosk /></Protected>} />
         <Route path="/login" element={<Login />} />
         <Route path="/setup" element={<Protected><DeviceSetup /></Protected>} />
         <Route path="/" element={<Home />} />
@@ -111,6 +118,17 @@ export function App() {
           <Route path="reviews" element={<Protected perm="marketing.manage"><Reviews /></Protected>} />
           <Route path="outbox" element={<Protected perm="marketing.manage"><Outbox /></Protected>} />
           <Route path="task-lists" element={<Protected perm="employees.manage"><TaskLists /></Protected>} />
+          <Route path="food-cost" element={<Protected perm="reports.view"><FoodCost /></Protected>} />
+          <Route path="menu-engineering" element={<Protected perm="reports.view"><MenuEngineering /></Protected>} />
+          <Route path="reorder" element={<Protected perm="purchasing.manage"><Reorder /></Protected>} />
+          <Route path="waste" element={<Protected perm="inventory.manage"><Waste /></Protected>} />
+          <Route path="count-analysis" element={<Protected perm="inventory.manage"><CountAnalysis /></Protected>} />
+          <Route path="prep-list" element={<Protected perm="reports.view"><PrepList /></Protected>} />
+          <Route path="planner" element={<Protected perm="timeclock.manage"><StaffPlanner /></Protected>} />
+          <Route path="live-labour" element={<Protected perm="reports.view"><LiveLabour /></Protected>} />
+          <Route path="absences" element={<Protected perm="timeclock.manage"><Absences /></Protected>} />
+          <Route path="haccp" element={<Protected perm="reports.view"><HaccpLog /></Protected>} />
+          <Route path="team-quality" element={<Protected perm="reports.view"><TeamQuality /></Protected>} />
           <Route path="integrations" element={<Protected perm="integrations.manage"><Integrations /></Protected>} />
           <Route path="delivery" element={<Protected perm="integrations.manage"><DeliveryConnections /></Protected>} />
           <Route path="developer" element={<Protected perm="integrations.manage"><Developer /></Protected>} />

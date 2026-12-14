@@ -42,7 +42,9 @@ export type RealtimeEvent =
   | { type: "delivery.order"; locationId: string; orderId: string; platform: string; status: string }
   | { type: "payment.online"; locationId: string; orderId: string; amount: number; status: string }
   | { type: "display.update"; registerId: string; payload: unknown }
-  | { type: "task.due"; locationId: string; runId: string; name: string };
+  | { type: "task.due"; locationId: string; runId: string; name: string; employeeId?: string | null; category?: string }
+  | { type: "schedule.updated"; locationId: string }
+  | { type: "cost.alert"; productId: string; changePercent: number };
 
 /** Business events for outgoing webhooks, platform callbacks and automations. */
 export type DomainEventName =

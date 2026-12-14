@@ -50,7 +50,7 @@ type TaskRun = { id: string; list_id: string; status: string; results: { itemId:
 
 /** Creates today's runs for scheduled checklists (job, idempotent per day). */
 export function scheduleTaskRuns(ctx: Ctx, now = new Date()) {
-  const lists = ctx.db.all<TaskList>("SELECT * FROM task_lists WHERE active = 1 AND schedule_json IS NOT NULL");
+  const lists = ctx.db.all<TaskList>("SELECT * FROM task_lists WHERE active = 1 AND schedule_json IS NOT NULL AND run_on = 'schedule'");
   let created = 0;
   for (const l of lists) {
     if (!l.schedule?.days.includes(now.getDay())) continue;
@@ -61,10 +61,10 @@ export function scheduleTaskRuns(ctx: Ctx, now = new Date()) {
     const dueAt = new Date(dueLocal.getTime() - offset).toISOString();
     if (ctx.db.get("SELECT 1 FROM task_runs WHERE list_id = ? AND substr(due_at, 1, 10) = substr(?, 1, 10)", l.id, dueAt)) continue;
     const run = ctx.db.insert<{ id: string }>("task_runs", { list_id: l.id, location_id: l.location_id, due_at: dueAt });
-    if (l.location_id) ctx.events.publish({ type: "task.due", locationId: l.location_id, runId: run.id, name: l.name });
+    if (l.location_id) ctx.events.publish({ type: "task.due", locationId: l.location_id, runId: run.id, name: l.name, category: (l as { category?: string }).category });
     created++;
   }
-  ctx.db.run("UPDATE task_runs SET status = 'overdue' WHERE status = 'open' AND due_at < ?", new Date(now.getTime() - 3600_000).toISOString());
+  ctx.db.run("UPDATE task_runs SET status = 'overdue' WHERE status = 'open' AND due_at < ? AND list_id IN (SELECT id FROM task_lists WHERE run_on = 'schedule')", new Date(now.getTime() - 3600_000).toISOString());
   return created;
 }
 

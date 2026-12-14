@@ -21,6 +21,7 @@ import { badRequest, conflict, HttpError, notFound } from "../errors.js";
 import { checkOverride, TokenClaims } from "../auth.js";
 import { audit } from "./audit.js";
 import { consumeForSale } from "./inventory.js";
+import { unitCostWithModifiers } from "./foodcost.js";
 import { ensureOrderTransaction, finishOrderTransaction, signKitchenOrder, tsePaymentType } from "./fiscal.js";
 import { printKitchenTickets, printReceipt } from "./printing.js";
 
@@ -313,6 +314,8 @@ export async function addLines(ctx: Ctx, orderId: string, items: AddLineInput[],
         note: item.note ?? null,
         serial_number: item.serialNumber ?? null,
         gift_card_code: item.giftCardCode ?? null,
+        // food cost at the time of sale, for margins and menu engineering
+        unit_cost: unitCostWithModifiers(ctx, product.id, order.location_id, modifiers),
         created_by: user.sub,
         sort: ++sort,
       });

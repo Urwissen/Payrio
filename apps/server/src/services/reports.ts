@@ -1,5 +1,7 @@
-import { labourCost } from "@payrio/core";
+import { labourCost, menuEngineering as classifyMenu, VAT_RATES, VatId } from "@payrio/core";
 import type { Ctx } from "../context.js";
+import { recipeCost, wasteReport } from "./foodcost.js";
+import { haccpLog, teamQuality } from "./quality.js";
 
 export interface ReportFilter {
   from: string;
@@ -35,7 +37,7 @@ export function salesSummary(ctx: Ctx, f: ReportFilter) {
   );
   const net = taxes.reduce((a, t) => a + t.net, 0);
   const cogs = ctx.db.get<{ c: number }>(
-    `SELECT COALESCE(SUM(l.quantity * COALESCE(p.cost, 0)), 0) AS c FROM order_lines l JOIN orders o ON o.id = l.order_id LEFT JOIN products p ON p.id = l.product_id WHERE ${where} AND l.status != 'voided'`,
+    `SELECT COALESCE(SUM(l.quantity * COALESCE(l.unit_cost, p.cost, 0)), 0) AS c FROM order_lines l JOIN orders o ON o.id = l.order_id LEFT JOIN products p ON p.id = l.product_id WHERE ${where} AND l.status != 'voided'`,
     ...params,
   )!.c;
   return {
@@ -160,6 +162,40 @@ export function abcAnalysis(ctx: Ctx, f: ReportFilter) {
   });
 }
 
+/**
+ * Menu engineering for dishes sold in the period: units, net revenue, food cost (cost at the
+ * time of sale, else the current recipe cost), contribution margin and the star / plowhorse /
+ * puzzle / dog classification with a recommendation.
+ */
+export function menuEngineering(ctx: Ctx, f: ReportFilter) {
+  const { where, params } = scope(f);
+  const rows = ctx.db.all<{ product_id: string; name: string; category: string | null; quantity: number; gross: number; vat_id: VatId; cost_known: number; cost_sum: number }>(
+    `SELECT l.product_id, p.name, c.name AS category, l.vat_id, SUM(l.quantity) AS quantity, SUM(l.total) AS gross,
+            SUM(CASE WHEN l.unit_cost IS NOT NULL THEN l.quantity END) AS cost_known, SUM(l.quantity * l.unit_cost) AS cost_sum
+       FROM order_lines l JOIN orders o ON o.id = l.order_id JOIN products p ON p.id = l.product_id LEFT JOIN categories c ON c.id = p.category_id
+      WHERE ${where} AND o.refund_of IS NULL AND l.status != 'voided' AND p.kind NOT IN ('gift_card', 'service', 'ingredient')
+      GROUP BY l.product_id, l.vat_id`,
+    ...params,
+  );
+  const byProduct = new Map<string, { id: string; name: string; category: string | null; sold: number; netRevenue: number; cost: number }>();
+  for (const r of rows) {
+    const net = Math.round((r.gross * 100) / (100 + (VAT_RATES[r.vat_id] ?? 0)));
+    const unknownQty = r.quantity - (r.cost_known ?? 0);
+    const cost = (r.cost_sum ?? 0) + (unknownQty > 0 ? unknownQty * recipeCost(ctx, r.product_id, f.locationId) : 0);
+    const x = byProduct.get(r.product_id) ?? { id: r.product_id, name: r.name, category: r.category, sold: 0, netRevenue: 0, cost: 0 };
+    x.sold += r.quantity;
+    x.netRevenue += net;
+    x.cost += cost;
+    byProduct.set(r.product_id, x);
+  }
+  const result = classifyMenu([...byProduct.values()].map((x) => ({ ...x, cost: Math.round(x.cost) })));
+  const counts = { star: 0, plowhorse: 0, puzzle: 0, dog: 0 };
+  for (const i of result.items) counts[i.class]++;
+  const netRevenue = result.items.reduce((a, i) => a + i.netRevenue, 0);
+  const cost = result.items.reduce((a, i) => a + i.cost, 0);
+  return { ...result, counts, netRevenue, cost, foodCostPercent: netRevenue ? Math.round((cost / netRevenue) * 1000) / 10 : 0 };
+}
+
 export function topCustomers(ctx: Ctx, f: ReportFilter, limit = 50) {
   const { where, params } = scope(f);
   return ctx.db.all(
@@ -209,6 +245,10 @@ export const REPORTS: Record<string, (ctx: Ctx, f: ReportFilter, q: ReportParams
   customers: (ctx, f) => topCustomers(ctx, f),
   reservations: (ctx, f) => reservationStats(ctx, f),
   inventory: (ctx, f) => inventoryValuation(ctx, f.locationId),
+  menu_engineering: (ctx, f) => menuEngineering(ctx, f).items,
+  waste: (ctx, f) => wasteReport(ctx, f.from, f.to, f.locationId).entries,
+  haccp: (ctx, f) => haccpLog(ctx, f.from, f.to, f.locationId).rows,
+  team_quality: (ctx, f) => teamQuality(ctx, f.from, f.to, f.locationId).employees,
   drilldown: (ctx, f, q) => drilldown(ctx, f, (q.dimension as DrillDimension) ?? "product", q.value ?? ""),
 };
 

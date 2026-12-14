@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { lang, setLang, t } from "./i18n";
 import { useOnline } from "./hooks";
 import { useSession } from "./session";
+import { HygienePrompt } from "./pages/team/Hygiene";
 
 interface NavItem {
   to: string;
@@ -69,6 +70,17 @@ const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: "Cost control",
+    items: [
+      { to: "/admin/food-cost", label: "Food cost & recipes", perm: "reports.view" },
+      { to: "/admin/menu-engineering", label: "Menu engineering", perm: "reports.view" },
+      { to: "/admin/reorder", label: "Automatic reorder", perm: "purchasing.manage" },
+      { to: "/admin/waste", label: "Waste & shrinkage", perm: "inventory.manage" },
+      { to: "/admin/count-analysis", label: "Count variance", perm: "inventory.manage" },
+      { to: "/admin/prep-list", label: "Prep list", perm: "reports.view" },
+    ],
+  },
+  {
     group: "Customers",
     items: [
       { to: "/admin/customers", label: "Customers", perm: "customers.manage" },
@@ -90,9 +102,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { to: "/admin/employees", label: "Employees", perm: "employees.manage" },
       { to: "/admin/roles", label: "Roles & permissions", perm: "employees.manage" },
+      { to: "/admin/planner", label: "Staff planner", perm: "timeclock.manage" },
+      { to: "/admin/live-labour", label: "Live labour cost", perm: "reports.view" },
+      { to: "/admin/absences", label: "Leave & swaps", perm: "timeclock.manage" },
       { to: "/admin/timesheets", label: "Timesheets & tips", perm: "timeclock.manage" },
-      { to: "/admin/shifts", label: "Shift planning", perm: "timeclock.manage" },
+      { to: "/admin/shifts", label: "Shift list", perm: "timeclock.manage" },
       { to: "/admin/task-lists", label: "Checklists", perm: "employees.manage" },
+      { to: "/admin/haccp", label: "HACCP log", perm: "reports.view" },
+      { to: "/admin/team-quality", label: "Team quality", perm: "reports.view" },
     ],
   },
   {
@@ -122,20 +139,20 @@ export function AdminLayout() {
   const { employee, logout, can } = useSession();
   const nav = useNavigate();
   const online = useOnline();
-  // mobile: the sidebar opens as a drawer from the top bar and closes on navigation
-  const [menuOpen, setMenuOpen] = useState(false);
-  const { pathname } = useLocation();
-  useEffect(() => setMenuOpen(false), [pathname]);
+  const [menu, setMenu] = useState(false);
+  const where = useLocation();
+  useEffect(() => setMenu(false), [where.pathname]);
   return (
     <div className="app">
-      <header className="mobile-bar no-print">
-        <button className="btn" onClick={() => setMenuOpen(true)} aria-label={t("Menu")}>☰</button>
+      <div className="mobile-bar no-print">
+        <button onClick={() => setMenu(!menu)} aria-label={t("Menu")}>{menu ? "✕" : "☰"}</button>
         <div className="brand">Pay<span>rio</span></div>
         <div style={{ flex: 1 }} />
-        {can("reports.view") && <NavLink className="btn" to="/admin/assistant" aria-label={t("Assistant")}>✨</NavLink>}
-      </header>
-      <nav className={`sidebar no-print ${menuOpen ? "open" : ""}`} onClick={(e) => e.target === e.currentTarget && setMenuOpen(false)}>
+        {can("reports.view") && <NavLink to="/admin/assistant" aria-label={t("Assistant")} style={{ color: "#fff", fontSize: "1.3rem", textDecoration: "none" }}>✨</NavLink>}
+      </div>
+      <nav className={`sidebar no-print ${menu ? "open" : ""}`}>
         <div className="brand">Pay<span>rio</span></div>
+        <NavLink to="/team">📱 {t("Team app")}</NavLink>
         {can("pos.sell") && <NavLink to="/pos">🧾 {t("POS")}</NavLink>}
         {can("kitchen.view") && <NavLink to="/kds">🍳 {t("Kitchen display")}</NavLink>}
         {NAV.map((g) => {
@@ -169,6 +186,7 @@ export function FullScreen({ children }: { children?: ReactNode }) {
   return (
     <>
       {!online && <div className="offline-banner">{t("Offline: changes are saved locally and synced later")}</div>}
+      <HygienePrompt />
       {children ?? <Outlet />}
     </>
   );

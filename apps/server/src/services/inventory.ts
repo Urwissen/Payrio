@@ -1,6 +1,7 @@
 import { countVariance, movingAverageCost, recipeConsumption, reorderSuggestion, signedQuantity, StockMovementType } from "@payrio/core";
 import type { Ctx } from "../context.js";
 import { badRequest, conflict, notFound } from "../errors.js";
+import { checkCostChange } from "./foodcost.js";
 
 export interface MoveInput {
   productId: string;
@@ -12,6 +13,8 @@ export interface MoveInput {
   referenceId?: string;
   employeeId?: string;
   note?: string;
+  /** Waste reason (spoiled, breakage, …) */
+  reason?: string;
 }
 
 /** Books a stock movement and updates the stock level (and average cost on receipts). */
@@ -27,7 +30,7 @@ export function moveStock(ctx: Ctx, m: MoveInput) {
     db.run("UPDATE inventory_levels SET on_hand = round(on_hand + ?, 4), avg_cost = ? WHERE product_id = ? AND location_id = ?", delta, avg, m.productId, m.locationId);
     db.insert("stock_movements", {
       product_id: m.productId, location_id: m.locationId, type: m.type, quantity: delta, unit_cost: m.unitCost ?? level.avg_cost,
-      reference_type: m.referenceType, reference_id: m.referenceId, employee_id: m.employeeId, note: m.note,
+      reference_type: m.referenceType, reference_id: m.referenceId, employee_id: m.employeeId, note: m.note, reason: m.reason ?? null,
     });
     ctx.events.domain("stock.changed", { productId: m.productId, locationId: m.locationId, onHand: level.on_hand + delta, type: m.type });
     return { onHand: level.on_hand + delta, avgCost: avg };
@@ -36,20 +39,31 @@ export function moveStock(ctx: Ctx, m: MoveInput) {
 
 /**
  * Deducts stock for a sold quantity: tracked products directly, recipe products via their
- * ingredients, combos via their components, and modifiers linked to products.
+ * ingredients (sub-recipes are resolved down to stock items), combos via their components,
+ * and modifiers linked to products. `waste` books the ingredients of a discarded dish as waste.
  */
-export function consumeForSale(ctx: Ctx, productId: string, locationId: string, quantity: number, modifierProductIds: string[], ref: { type: string; id: string }, type: StockMovementType = "sale") {
+export function consumeForSale(ctx: Ctx, productId: string, locationId: string, quantity: number, modifierProductIds: string[], ref: { type: string; id: string }, type: StockMovementType = "sale", extra: { reason?: string; employeeId?: string; note?: string } = {}) {
   const { db } = ctx;
   const product = db.byId<{ id: string; track_stock: boolean; kind: string }>("products", productId);
   if (!product) return;
-  if (product.track_stock) moveStock(ctx, { productId, locationId, type, quantity, referenceType: ref.type, referenceId: ref.id });
-  const components = db.all<{ component_id: string; quantity: number; waste_percent: number; kind: string }>("SELECT * FROM product_components WHERE product_id = ?", productId);
-  const ingredients = recipeConsumption(components.map((c) => ({ ingredientId: c.component_id, quantity: c.quantity, wastePercent: c.waste_percent })), quantity);
-  for (const i of ingredients) {
-    const comp = db.byId<{ track_stock: boolean }>("products", i.ingredientId);
-    if (comp?.track_stock) moveStock(ctx, { productId: i.ingredientId, locationId, type: type === "sale" ? "production" : "return", quantity: i.quantity, referenceType: ref.type, referenceId: ref.id });
+  const book = (id: string, t: StockMovementType, q: number) => moveStock(ctx, { productId: id, locationId, type: t, quantity: q, referenceType: ref.type, referenceId: ref.id, reason: extra.reason, employeeId: extra.employeeId, note: extra.note });
+  if (product.track_stock) book(productId, type, quantity);
+  else {
+    const ingredientType: StockMovementType = type === "sale" ? "production" : type;
+    for (const i of recipeConsumption(recipeLines(ctx, productId), quantity)) {
+      const comp = db.byId<{ track_stock: boolean }>("products", i.ingredientId);
+      if (comp?.track_stock) book(i.ingredientId, ingredientType, i.quantity);
+      else if (comp && recipeLines(ctx, i.ingredientId).length) consumeForSale(ctx, i.ingredientId, locationId, i.quantity, [], ref, ingredientType === "production" ? "sale" : ingredientType, extra);
+    }
   }
-  for (const mp of modifierProductIds) consumeForSale(ctx, mp, locationId, quantity, [], ref, type);
+  for (const mp of modifierProductIds) consumeForSale(ctx, mp, locationId, quantity, [], ref, type, extra);
+}
+
+/** Recipe and combo lines of a product. */
+export function recipeLines(ctx: Ctx, productId: string) {
+  return ctx.db
+    .all<{ component_id: string; quantity: number; waste_percent: number }>("SELECT component_id, quantity, waste_percent FROM product_components WHERE product_id = ?", productId)
+    .map((c) => ({ ingredientId: c.component_id, componentId: c.component_id, quantity: c.quantity, wastePercent: c.waste_percent }));
 }
 
 export function stockLevels(ctx: Ctx, locationId?: string, opts: { lowOnly?: boolean; q?: string } = {}) {
@@ -157,7 +171,9 @@ export function receivePurchaseOrder(ctx: Ctx, id: string, lines: { lineId: stri
       moveStock(ctx, { productId: line.product_id, locationId: po.location_id, type: "receipt", quantity: r.quantity, unitCost: cost, referenceType: "purchase_order", referenceId: id, employeeId });
       db.run("UPDATE purchase_order_lines SET received_quantity = received_quantity + ?, unit_cost = ? WHERE id = ?", r.quantity, cost, r.lineId);
       db.run("INSERT INTO supplier_products (supplier_id, product_id, cost) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET cost = excluded.cost", po.supplier_id, line.product_id, cost);
+      const before = db.byId<{ cost: number }>("products", line.product_id)!.cost;
       db.run("UPDATE products SET cost = ? WHERE id = ?", cost, line.product_id);
+      if (before !== cost) checkCostChange(ctx, line.product_id, before, cost, `purchase_order:${id}`);
     }
     const open = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM purchase_order_lines WHERE purchase_order_id = ? AND received_quantity < quantity", id)!.n;
     db.update("purchase_orders", id, { status: open ? "partially_received" : "received", received_at: open ? undefined : new Date().toISOString() });

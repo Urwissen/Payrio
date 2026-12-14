@@ -10,8 +10,29 @@ const here = dirname(fileURLToPath(import.meta.url));
 const BOOLEAN_COLUMNS = new Set([
   "active", "track_stock", "serial_tracking", "open_price", "available_online", "sold_out", "has_display",
   "training_mode", "reservable", "is_default", "requires_manager", "marketing_opt_in", "visible_pos",
-  "visible_online", "published", "rush", "training", "certified", "available",
+  "visible_online", "published", "rush", "training", "certified", "available", "blocking",
 ]);
+
+/** Columns added after the first release: [table, column, definition]. */
+const MIGRATION_COLUMNS: [string, string, string][] = [
+  ["employees", "positions_json", "TEXT NOT NULL DEFAULT '[]'"],
+  ["employees", "contract_hours_week", "REAL"],
+  ["employees", "max_hours_week", "REAL"],
+  ["employees", "vacation_days_year", "REAL NOT NULL DEFAULT 0"],
+  ["shifts", "break_minutes", "INTEGER NOT NULL DEFAULT 0"],
+  ["shifts", "source", "TEXT NOT NULL DEFAULT 'manual'"],
+  ["stock_movements", "reason", "TEXT"],
+  // perishables: never order more than can be used within the shelf life
+  ["products", "shelf_life_days", "INTEGER"],
+  ["order_lines", "unit_cost", "INTEGER"],
+  // checklists: when a run is created (schedule, manual, clock_in, clock_out, interval)
+  ["task_lists", "run_on", "TEXT NOT NULL DEFAULT 'schedule'"],
+  ["task_lists", "interval_minutes", "INTEGER"],
+  ["task_lists", "blocking", "INTEGER NOT NULL DEFAULT 0"],
+  ["task_lists", "category", "TEXT NOT NULL DEFAULT 'general'"],
+  ["task_runs", "time_entry_id", "TEXT"],
+  ["task_runs", "deviations", "INTEGER NOT NULL DEFAULT 0"],
+];
 
 export type Row = Record<string, unknown>;
 
@@ -30,6 +51,34 @@ export class Db {
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(readFileSync(join(here, "schema.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-planning.sql"), "utf8"));
+    this.migrate();
+  }
+
+  /**
+   * Additive migrations for databases created by an older schema.sql: new columns on
+   * existing tables, and open shifts (shifts.employee_id became nullable).
+   */
+  private migrate() {
+    const has = (table: string, col: string) => (this.raw.prepare(`PRAGMA table_info(${quoteIdent(table)})`).all() as { name: string }[]).some((c) => c.name === col);
+    for (const [table, col, def] of MIGRATION_COLUMNS) {
+      if (!has(table, col)) this.raw.exec(`ALTER TABLE ${quoteIdent(table)} ADD COLUMN ${quoteIdent(col)} ${def}`);
+    }
+    const shiftCols = this.raw.prepare("PRAGMA table_info(shifts)").all() as { name: string; notnull: number }[];
+    if (shiftCols.find((c) => c.name === "employee_id")?.notnull) {
+      this.raw.exec(`PRAGMA foreign_keys = OFF;
+        BEGIN;
+        CREATE TABLE shifts_new (
+          id TEXT PRIMARY KEY, employee_id TEXT REFERENCES employees(id), location_id TEXT NOT NULL REFERENCES locations(id),
+          starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, position TEXT, note TEXT, published INTEGER NOT NULL DEFAULT 0,
+          break_minutes INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'manual');
+        INSERT INTO shifts_new (id, employee_id, location_id, starts_at, ends_at, position, note, published, break_minutes, source)
+          SELECT id, employee_id, location_id, starts_at, ends_at, position, note, published, break_minutes, source FROM shifts;
+        DROP TABLE shifts;
+        ALTER TABLE shifts_new RENAME TO shifts;
+        COMMIT;
+        PRAGMA foreign_keys = ON;`);
+    }
+    this.raw.exec("CREATE INDEX IF NOT EXISTS idx_shifts_time ON shifts(location_id, starts_at)");
   }
 
   static id(): string {

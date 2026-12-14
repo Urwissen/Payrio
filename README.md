@@ -56,6 +56,7 @@ docker run -p 3000:3000 -v payrio-data:/app/data -e PAYRIO_JWT_SECRET=change-me 
 | POS (PIN) | `1111` | Server (bistro) |
 | POS (PIN) | `4444` | Cashier (store) |
 | Kitchen display (PIN) | `3333` | Kitchen |
+| Team app `/team` (PIN) | `5555` Lea, `6666` Jonas, `7777` Ayla, `8888` Noah, `5678` Mia, `4545` Elif, `4747` Paul | Staff |
 
 A device is assigned to a register or kitchen station once under **Device setup** (log in with a back office account). After that, staff sign in with their PIN.
 
@@ -86,6 +87,17 @@ Guest pages (no login), with ids from the back office:
 - **Delivery platforms**: Wolt, Glovo, Bolt Food, Uber Eats and Lieferando orders arrive in a POS inbox and in the kitchen, with accept and reject, preparation time, menu sync, sold-out sync and "ready" status back to the platform.
 - **Reserve with Google** booking server, reservation reminders by e-mail or SMS.
 - **Checklists** for opening, closing and HACCP with schedules and proof (measured value, initials, photo).
+
+### Cost control and team operations
+- **Recipes with live food cost**: nested sub-recipes, trim loss, cost per dish from the current average purchase price, margin, food cost % against a target, suggested price for the target and price-increase alerts on goods receipt.
+- **Menu engineering** (stars, plowhorses, puzzles, dogs) with a recommendation per dish.
+- **Waste and shrinkage**: waste booked in two taps on a phone with reason, photo and employee; waste report with trend and tips; expected vs. counted stock after each stock count shows unexplained loss per item.
+- **Automatic reorder**: order quantities from the consumption forecast (same weekdays of past weeks, recipe usage and waste), delivery time and order cycle, safety stock and full packs, capped at what can be used within the shelf life; cheapest supplier per item; daily run that creates drafts or e-mails orders to suppliers.
+- **Prep list** from the sales forecast to avoid overproduction.
+- **Staff planner**: hourly need from the revenue forecast per position, automatic week plan that respects availability, leave, skills, contract and maximum hours, 11 h rest, 10 h per day and statutory breaks; open shifts, publishing with notifications, copy last week, live labour cost ratio against the target.
+- **Leave, sick notes, availability and shift swaps** requested in the team app and approved by managers.
+- **Check-in and check-out checklists** (health declaration, hygiene, handover); check-out is only possible once blocking lists are done. **Hand-washing reminders** during the shift, **HACCP** checks with limits and required corrective action, HACCP log and a team quality score.
+- **Team app** (`/team`) for smartphones and tablets: check in and out, my shifts, tasks, requests, waste, prep list; **kiosk mode** (`/kiosk`) for self-ordering.
 
 ### Retail
 - **Catalog** with categories, variants (matrix generator from attributes such as size and colour), barcodes (EAN/GTIN with check digit), PLU, SKUs, brands, weighted items, services, combos and recipes, images, allergens and tags, location prices.

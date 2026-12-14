@@ -139,6 +139,10 @@ export function Employees() {
         { key: "password", label: t("New password (min. 8)"), type: "password" },
         { key: "hourly_wage", label: t("Hourly wage"), type: "money" },
         { key: "tip_weight", label: t("Tip pool weight"), type: "number" },
+        { key: "positions", label: t("Positions (e.g. Service, Küche, Bar)"), type: "tags", list: true },
+        { key: "contract_hours_week", label: t("Contract hours per week"), type: "number" },
+        { key: "max_hours_week", label: t("Max. hours per week"), type: "number" },
+        { key: "vacation_days_year", label: t("Vacation days per year"), type: "number" },
         { key: "color", label: t("Colour") },
         { key: "has_pin", label: "PIN", type: "bool", list: true, hideInForm: true },
       ]}
