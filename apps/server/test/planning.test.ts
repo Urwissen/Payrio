@@ -108,6 +108,7 @@ describe("forecast", () => {
 
   it("plans staff per hour against shifts and lists ingredient needs", async () => {
     const tue = [1, 2, 3, 4, 5, 6, 7].map(localDay).find((x) => x.date.getDay() === 2)!.iso;
+    ctx.db.run("DELETE FROM shifts");
     const s = ok(await call<any>("GET", `/api/planning/staffing?location_id=${bistroId}&from=${tue}&days=1`, admin));
     const day = s.days[0];
     expect(day.hours.map((h: any) => h.hour)).toEqual([12, 19]);
