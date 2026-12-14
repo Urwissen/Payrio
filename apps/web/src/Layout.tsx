@@ -22,6 +22,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: "Planning",
+    items: [
+      { to: "/admin/assistant", label: "✨ Assistant", perm: "reports.view" },
+      { to: "/admin/forecast", label: "Forecast & staffing", perm: "reports.view" },
+      { to: "/admin/events", label: "Events", perm: "reports.view" },
+    ],
+  },
+  {
     group: "Orders & service",
     items: [
       { to: "/admin/quotes", label: "Quotes", perm: "pos.sell" },
@@ -139,6 +147,8 @@ export function AdminLayout() {
       <div className="mobile-bar no-print">
         <button onClick={() => setMenu(!menu)} aria-label={t("Menu")}>{menu ? "✕" : "☰"}</button>
         <div className="brand">Pay<span>rio</span></div>
+        <div style={{ flex: 1 }} />
+        {can("reports.view") && <NavLink to="/admin/assistant" aria-label={t("Assistant")} style={{ color: "#fff", fontSize: "1.3rem", textDecoration: "none" }}>✨</NavLink>}
       </div>
       <nav className={`sidebar no-print ${menu ? "open" : ""}`}>
         <div className="brand">Pay<span>rio</span></div>

@@ -50,6 +50,7 @@ export class Db {
     this.raw = new Database(file, { create: true });
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(readFileSync(join(here, "schema.sql"), "utf8"));
+    this.raw.exec(readFileSync(join(here, "schema-planning.sql"), "utf8"));
     this.migrate();
   }
 

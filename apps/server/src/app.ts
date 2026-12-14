@@ -14,6 +14,7 @@ import { registerPublicRoutes } from "./routes/public.js";
 import { registerIntegrationRoutes } from "./routes/integrations.js";
 import { registerStorefrontRoutes } from "./routes/storefront.js";
 import { registerWebhookRoutes } from "./routes/webhooks.js";
+import { registerPlanningRoutes } from "./routes/planning.js";
 import { registerOperationsRoutes } from "./routes/operations.js";
 import { registerListeners } from "./listeners.js";
 
@@ -84,6 +85,7 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}): Promi
   registerIntegrationRoutes(app, ctx);
   registerStorefrontRoutes(app, ctx);
   registerWebhookRoutes(app, ctx);
+  registerPlanningRoutes(app, ctx);
   registerOperationsRoutes(app, ctx);
 
   // Realtime updates for POS, kitchen displays and floor plans

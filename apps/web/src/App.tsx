@@ -24,6 +24,9 @@ import { CustomerDisplay, DeliveryInbox, TaskRuns } from "./pages/pos/Extras";
 import { Accounting, DeliveryConnections, Developer, Integrations } from "./pages/backoffice/Integrations";
 import { AbandonedCarts, DocumentImports, Layaways, Quotes, ServiceOrders, Shipments, SpecialOrders, Subscriptions, SupplierReturns, Waybills } from "./pages/backoffice/Retail";
 import { Campaigns, Outbox, Reviews, Segments, TaskLists } from "./pages/backoffice/Marketing";
+import { Assistant } from "./pages/planning/Assistant";
+import { ForecastPage } from "./pages/planning/Forecast";
+import { EventDetail, EventsPage } from "./pages/planning/Events";
 import { CountAnalysis, FoodCost, MenuEngineering, PrepList, Reorder, Waste } from "./pages/backoffice/CostControl";
 import { Absences, HaccpLog, LiveLabour, StaffPlanner, TeamQuality } from "./pages/backoffice/Team";
 import { TeamApp } from "./pages/team/TeamApp";
@@ -94,6 +97,10 @@ export function App() {
         <Route path="/admin" element={<Protected><AdminLayout /></Protected>}>
           <Route index element={<Protected perm="reports.view"><Dashboard /></Protected>} />
           <Route path="reports" element={<Protected perm="reports.view"><Reports /></Protected>} />
+          <Route path="assistant" element={<Protected perm="reports.view"><Assistant /></Protected>} />
+          <Route path="forecast" element={<Protected perm="reports.view"><ForecastPage /></Protected>} />
+          <Route path="events" element={<Protected perm="reports.view"><EventsPage /></Protected>} />
+          <Route path="events/:id" element={<Protected perm="reports.view"><EventDetail /></Protected>} />
           <Route path="saved-reports" element={<Protected perm="reports.view"><SavedReports /></Protected>} />
           <Route path="accounting" element={<Protected perm="reports.view"><Accounting /></Protected>} />
           <Route path="quotes" element={<Protected perm="pos.sell"><Quotes /></Protected>} />

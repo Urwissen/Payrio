@@ -13,7 +13,7 @@ import { IntegrationError } from "./http.js";
 
 export const AI_MODEL = "claude-opus-5-5";
 
-function client(db: Db) {
+export function aiClient(db: Db) {
   const key = getIntegration(db, "anthropic").apiKey;
   return new Anthropic(key ? { apiKey: key } : {});
 }
@@ -48,7 +48,7 @@ export async function extractSupplierDocument(db: Db, file: { base64: string; me
   const source = isPdf
     ? ({ type: "document", source: { type: "base64", media_type: "application/pdf", data: file.base64 } } as const)
     : ({ type: "image", source: { type: "base64", media_type: file.mediaType as "image/png", data: file.base64 } } as const);
-  const res = await client(db).beta.messages.parse({
+  const res = await aiClient(db).beta.messages.parse({
     model: AI_MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -74,7 +74,7 @@ export async function extractSupplierDocument(db: Db, file: { base64: string; me
  * the model does not get database access.
  */
 export async function answerAnalyticsQuestion(db: Db, question: string, data: Record<string, unknown>): Promise<string> {
-  const res = await client(db).beta.messages.create({
+  const res = await aiClient(db).beta.messages.create({
     model: AI_MODEL,
     max_tokens: 8000,
     betas: ["server-side-fallback-2026-07-01"],

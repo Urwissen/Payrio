@@ -9,6 +9,7 @@ import { presetRange, REPORTS, reportRows, toCsv } from "./services/reports.js";
 import { remindAbandonedCarts, runSubscriptions } from "./services/storefront.js";
 import { scheduleTaskRuns, sendReservationReminders } from "./services/gastro.js";
 import { pollIncomingWaybills } from "./services/waybills.js";
+import { snapshotForecasts } from "./services/forecast.js";
 import { hygieneReminders } from "./services/quality.js";
 import { autoReorderJob } from "./services/reorder.js";
 import { deliverWebhooks } from "./services/webhooks.js";
@@ -35,6 +36,8 @@ export const JOBS: Job[] = [
   { name: "auto_reorder", everyMinutes: 15, run: (ctx) => autoReorderJob(ctx) },
   { name: "abandoned_carts", everyMinutes: 30, run: (ctx) => remindAbandonedCarts(ctx) },
   { name: "review_requests", everyMinutes: 60, run: (ctx) => requestReviews(ctx) },
+  // forecast of the coming days (refreshes weather) kept for accuracy tracking
+  { name: "forecast_snapshots", everyMinutes: 60 * 6, run: (ctx) => snapshotForecasts(ctx) },
   { name: "campaigns", everyMinutes: 60 * 24, run: (ctx) => runAutomatedCampaigns(ctx) },
   { name: "subscriptions", everyMinutes: 60 * 6, run: (ctx) => runSubscriptions(ctx) },
   { name: "scheduled_reports", everyMinutes: 60, run: (ctx) => sendScheduledReports(ctx) },
