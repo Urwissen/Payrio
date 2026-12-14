@@ -381,22 +381,22 @@ function seedTraining(ctx: Ctx) {
   const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
   const owner = id("Alex");
   syncAssignments(ctx);
-  const team: [string, number][] = [["Alex", 200], ["Maria", 150], ["Sam", 120], ["Kim", 90], ["Chris", 60], ["Nino", 75], ["Lena", 110], ["Lea", 40], ["Jonas", 210], ["Ayla", 30], ["Elif", 95]];
+  const team: [string, number][] = [["Alex", 100], ["Maria", 80], ["Sam", 120], ["Kim", 90], ["Chris", 60], ["Nino", 75], ["Lena", 110], ["Lea", 40], ["Jonas", 130], ["Ayla", 30], ["Elif", 95]];
   for (const [first, days] of team) {
     const e = id(first);
     const keys = db.all<{ key: string }>("SELECT c.key FROM training_assignments a JOIN training_courses c ON c.id = a.course_id WHERE a.employee_id = ?", e).map((r) => r.key);
     for (const key of keys) {
       if (key === "ifsg-certificate") recordExternal(ctx, owner, { employeeId: e, courseId: "crs_ifsg-certificate", issuedAt: ago(days + 400), issuer: "Gesundheitsamt Berlin-Mitte", note: "Bescheinigung liegt im Personalordner" });
-      else if (key === "ifsg-43") seedCompletion(ctx, e, key, first === "Elif" ? ago(710) : ago(days), 100);
+      else if (key === "ifsg-43") seedCompletion(ctx, e, key, first === "Elif" ? ago(165) : ago(days), 100);
       else if (key.startsWith("app-") && days < 60) continue;
-      else seedCompletion(ctx, e, key, ago(days + (key.length % 7)), key === "haccp-basic" ? 90 : 100);
+      else seedCompletion(ctx, e, key, ago(Math.min(days + (key.length % 7), 140)), key === "haccp-basic" ? 90 : 100);
     }
   }
-  // Noah: HACCP from 13 months ago has expired; Paul: started, never finished, overdue
+  // Noah: HACCP from seven months ago has expired; Paul: started, never finished, overdue
   const noah = id("Noah");
   recordExternal(ctx, owner, { employeeId: noah, courseId: "crs_ifsg-certificate", issuedAt: ago(500), issuer: "Gesundheitsamt Berlin-Mitte" });
-  seedCompletion(ctx, noah, "haccp-basic", ago(395), 80);
-  seedCompletion(ctx, noah, "ifsg-43", ago(395));
+  seedCompletion(ctx, noah, "haccp-basic", ago(200), 80);
+  seedCompletion(ctx, noah, "ifsg-43", ago(60));
   const paul = id("Paul");
   db.run("UPDATE training_assignments SET due_at = ?, started_at = ?, progress_json = '[\"what\",\"hygiene\"]' WHERE employee_id = ? AND course_id = 'crs_haccp-basic'", ago(5), ago(9), paul);
   db.run("UPDATE training_assignments SET due_at = ? WHERE employee_id = ? AND course_id IN ('crs_ifsg-certificate', 'crs_rules-general')", ago(2), paul);

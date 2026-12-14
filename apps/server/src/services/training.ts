@@ -128,6 +128,20 @@ export function ensureCourses(ctx: Ctx) {
       );
     });
   });
+  // 2026-12: refreshers every six months instead of 12/24 months (existing databases)
+  if (!ctx.db.getSetting<boolean>("training_six_months", false)) {
+    ctx.db.tx(() => {
+      for (const c of BUILTIN_COURSES.filter((x) => x.validityMonths === 6)) {
+        const row = ctx.db.get<{ id: string; validity_months: number | null }>("SELECT id, validity_months FROM training_courses WHERE key = ?", c.key);
+        if (!row || row.validity_months === 6 || ![12, 24].includes(row.validity_months ?? 0)) continue;
+        ctx.db.run("UPDATE training_courses SET validity_months = 6 WHERE id = ?", row.id);
+        for (const a of ctx.db.all<{ id: string; completed_at: string }>("SELECT id, completed_at FROM training_assignments WHERE course_id = ? AND completed_at IS NOT NULL", row.id)) {
+          ctx.db.run("UPDATE training_assignments SET expires_at = ? WHERE id = ?", expiryFor(a.completed_at, 6), a.id);
+        }
+      }
+      ctx.db.setSetting("training_six_months", true);
+    });
+  }
   seeded.add(ctx.db);
 }
 
