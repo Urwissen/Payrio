@@ -1,5 +1,8 @@
 import {
   addDays,
+  docTexts,
+  fillText,
+  LOCALE_TAGS,
   AvailabilityRule,
   checkShift,
   EmployeePlanInfo,
@@ -20,6 +23,7 @@ import {
   workedMinutes,
 } from "@payrio/core";
 import type { Ctx } from "../context.js";
+import { employeeLang } from "../i18n.js";
 import { badRequest, conflict, notFound } from "../errors.js";
 import { queueMessage } from "./messaging.js";
 import { localToIso } from "./reservations.js";
@@ -297,13 +301,16 @@ export function publishWeek(ctx: Ctx, locationId: string, weekStart: string) {
   const to = localHourIso(addDays(weekStart, 7), 0, tz);
   const r = ctx.db.run("UPDATE shifts SET published = 1 WHERE location_id = ? AND published = 0 AND starts_at >= ? AND starts_at < ?", locationId, from, to);
   const loc = ctx.db.byId<{ name: string }>("locations", locationId);
-  const fmt = (iso: string) => new Date(iso).toLocaleString("de-DE", { timeZone: tz, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   for (const e of ctx.db.all<{ id: string; first_name: string; email: string | null }>("SELECT DISTINCT e.id, e.first_name, e.email FROM shifts s JOIN employees e ON e.id = s.employee_id WHERE s.location_id = ? AND s.starts_at >= ? AND s.starts_at < ?", locationId, from, to)) {
     if (!e.email) continue;
+    // each employee gets the schedule in their own language
+    const lang = employeeLang(ctx, e.id);
+    const T = docTexts(lang);
+    const fmt = (iso: string) => new Date(iso).toLocaleString(LOCALE_TAGS[lang], { timeZone: tz, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     const mine = ctx.db.all<ShiftRow>("SELECT * FROM shifts WHERE employee_id = ? AND location_id = ? AND starts_at >= ? AND starts_at < ? ORDER BY starts_at", e.id, locationId, from, to);
     queueMessage(ctx, {
-      channel: "email", recipient: e.email, subject: `Dienstplan ${loc?.name ?? ""} ab ${weekStart}`,
-      body: [`Hallo ${e.first_name},`, "", "deine Schichten:", ...mine.map((x) => `• ${fmt(x.starts_at)} – ${new Date(x.ends_at).toLocaleTimeString("de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" })} ${x.position ?? ""}`), "", "Tausch oder Übernahme direkt in der Team-App."].join("\n"),
+      channel: "email", recipient: e.email, subject: fillText(T.scheduleSubject, { location: loc?.name ?? "", date: weekStart }),
+      body: [fillText(T.scheduleGreeting, { name: e.first_name }), "", T.scheduleIntro, ...mine.map((x) => `• ${fmt(x.starts_at)} – ${new Date(x.ends_at).toLocaleTimeString(LOCALE_TAGS[lang], { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} ${x.position ?? ""}`), "", T.scheduleOutro].join("\n"),
       purpose: "schedule", referenceId: weekStart,
     });
   }

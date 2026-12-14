@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Permission, VatId } from "@payrio/core";
-import { requirePermission } from "../auth.js";
+import { requireAnyPermission, requirePermission } from "../auth.js";
 import type { Ctx } from "../context.js";
 import { badRequest, notFound } from "../errors.js";
 import * as bar from "../services/bar.js";
@@ -49,11 +49,13 @@ export function registerBusinessRoutes(app: FastifyInstance, ctx: Ctx) {
 
   // ------------------------------------------------------------------ invoices / e-invoices
   const inv = perm("customers.manage");
-  app.get("/api/invoices", inv, async (req) => {
+  // the accountant may read invoices and download them, but not issue or cancel them
+  const invRead = { preHandler: requireAnyPermission("customers.manage", "accounting.export") };
+  app.get("/api/invoices", invRead, async (req) => {
     const q = query(req);
     return invoices.listInvoices(ctx, { status: q.status, customerId: q.customerId, from: q.from, to: q.to, q: q.q });
   });
-  app.get("/api/invoices/:id", inv, async (req) => invoices.getInvoice(ctx, param(req, "id")));
+  app.get("/api/invoices/:id", invRead, async (req) => invoices.getInvoice(ctx, param(req, "id")));
   const party = z.object({ name: z.string().optional(), street: z.string().nullish(), zip: z.string().nullish(), city: z.string().nullish(), country: z.string().nullish(), vatId: z.string().nullish(), email: z.string().nullish(), contactName: z.string().nullish() });
   const options = { customerId: z.string().nullish(), buyer: party.nullish(), buyerReference: z.string().max(100).nullish(), dueDays: z.number().int().min(0).max(120).nullish(), notes: z.string().max(1000).nullish(), deliveryDate: date.nullish() };
   app.post("/api/orders/:id/invoice", inv, async (req) => invoices.invoiceFromOrder(ctx, param(req, "id"), body(z.object(options), req.body ?? {}), user(req).sub));
@@ -72,14 +74,14 @@ export function registerBusinessRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post("/api/invoices/:id/credit", inv, async (req) => invoices.creditInvoice(ctx, param(req, "id"), body(z.object({ reason: z.string().min(1).max(300) }), req.body).reason, user(req).sub));
   app.post("/api/invoices/:id/pay", inv, async (req) => invoices.markInvoicePaid(ctx, param(req, "id"), body(z.object({ amount: money.positive().optional() }), req.body ?? {}).amount));
   app.post("/api/invoices/:id/send", inv, async (req) => invoices.sendInvoice(ctx, param(req, "id"), body(z.object({ email: z.string().email().nullish() }), req.body ?? {}).email));
-  app.get("/api/invoices/:id/xml", inv, async (req, reply) => {
+  app.get("/api/invoices/:id/xml", invRead, async (req, reply) => {
     const profile = query(req).profile === "en16931" ? "en16931" : query(req).profile === "xrechnung" ? "xrechnung" : undefined;
     const row = db.byId<{ number: string }>("invoices", param(req, "id"));
     if (!row) throw notFound("invoice");
     reply.header("content-type", "application/xml; charset=utf-8").header("content-disposition", `attachment; filename="${row.number}.xml"`);
     return invoices.invoiceXml(ctx, param(req, "id"), profile);
   });
-  app.get("/api/invoices/:id/html", inv, async (req, reply) => reply.header("content-type", "text/html; charset=utf-8").send(invoices.invoiceHtml(ctx, param(req, "id"))));
+  app.get("/api/invoices/:id/html", invRead, async (req, reply) => reply.header("content-type", "text/html; charset=utf-8").send(invoices.invoiceHtml(ctx, param(req, "id"), query(req).lang)));
 
   // ------------------------------------------------------------------ lots and best-before dates
   const invPerm = perm("inventory.manage");
@@ -100,12 +102,12 @@ export function registerBusinessRoutes(app: FastifyInstance, ctx: Ctx) {
   );
 
   // ------------------------------------------------------------------ payroll and commission
-  app.get("/api/payroll", perm("timeclock.manage"), async (req) => {
+  app.get("/api/payroll", { preHandler: requireAnyPermission("timeclock.manage", "accounting.export") }, async (req) => {
     const month = query(req).month ?? new Date().toISOString().slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest("month must be YYYY-MM");
     return payroll.payrollMonth(ctx, month);
   });
-  app.get("/api/payroll/export", perm("timeclock.manage"), async (req, reply) => {
+  app.get("/api/payroll/export", { preHandler: requireAnyPermission("timeclock.manage", "accounting.export") }, async (req, reply) => {
     const q = query(req);
     const month = q.month ?? new Date().toISOString().slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest("month must be YYYY-MM");

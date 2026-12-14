@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { DEFAULT_LOYALTY, generateGiftCardCode, generateInStoreEan, LoyaltyConfig, recipeCost } from "@payrio/core";
 import type { Ctx } from "../context.js";
-import { requirePermission } from "../auth.js";
+import { requireAnyPermission, requirePermission } from "../auth.js";
 import { badRequest, conflict, notFound } from "../errors.js";
 import * as inv from "../services/inventory.js";
 import * as reservations from "../services/reservations.js";
@@ -344,10 +344,10 @@ export function registerBackofficeRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = body(z.object({ countedCash: z.number().int().min(0), cashCount: z.record(z.string(), z.number()).optional() }), req.body);
     return closing.closeRegister(ctx, param(req, "id"), b.countedCash, user(req).sub, b.cashCount);
   });
-  app.get("/api/closings", perm("reports.view"), async (req) =>
+  app.get("/api/closings", { preHandler: requireAnyPermission("reports.view", "accounting.export") }, async (req) =>
     db.all("SELECT c.*, r.name AS register_name FROM closings c JOIN registers r ON r.id = c.register_id WHERE (? IS NULL OR c.register_id = ?) ORDER BY c.created_at DESC LIMIT 500", query(req).register_id ?? null, query(req).register_id ?? null),
   );
-  app.get("/api/closings/:id", perm("reports.view"), async (req) => db.byId("closings", param(req, "id")) ?? Promise.reject(notFound("closing")));
+  app.get("/api/closings/:id", { preHandler: requireAnyPermission("reports.view", "accounting.export") }, async (req) => db.byId("closings", param(req, "id")) ?? Promise.reject(notFound("closing")));
 
   // ---------------------------------------------------------------- Fiscal
   app.get("/api/fiscal/status", perm("fiscal.manage"), async () => {
@@ -372,7 +372,7 @@ export function registerBackofficeRoutes(app: FastifyInstance, ctx: Ctx) {
     const { from, to } = range(req);
     return db.all("SELECT * FROM fiscal_transactions WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC LIMIT 2000", from, to);
   });
-  app.get("/api/fiscal/dsfinvk", perm("fiscal.manage"), async (req, reply) => {
+  app.get("/api/fiscal/dsfinvk", { preHandler: requireAnyPermission("fiscal.manage", "accounting.export") }, async (req, reply) => {
     const q = query(req);
     const from = q.from ?? new Date().toISOString().slice(0, 10);
     const exp = closing.dsfinvkExport(ctx, from, q.to ?? from, q.register_id);

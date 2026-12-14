@@ -1,4 +1,5 @@
 import { backoffDelay, PendingOperation, replayQueue } from "@payrio/core";
+import { lang } from "./i18n";
 
 /**
  * HTTP client with offline support.
@@ -55,6 +56,8 @@ async function raw(method: string, path: string, body?: unknown, headers: Record
     headers: {
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      // server texts (briefing, documents previews) follow the UI language
+      "accept-language": lang(),
       ...headers,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,

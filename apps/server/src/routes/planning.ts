@@ -6,6 +6,7 @@ import type { Ctx } from "../context.js";
 import { HttpError, notFound } from "../errors.js";
 import { assistantAvailable, chat, conversationTranscript, suggestions } from "../services/assistant.js";
 import { briefing } from "../services/briefing.js";
+import { requestLang } from "../i18n.js";
 import { defaultTasks, eventPlan, EventKind, EventTask, getEvent } from "../services/event-planning.js";
 import { forecastAccuracy, forecastProductDemand, forecastRange, locationProfile, saveLocationProfile, staffingRange, todayLocal } from "../services/forecast.js";
 import { registerCrud } from "./crud.js";
@@ -29,7 +30,7 @@ export function registerPlanningRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/api/planning/staffing", view, async (req) => staffingRange(ctx, { locationId: locationOf(req), from: query(req).from, days: days(req, 7, 14) }));
   app.get("/api/planning/demand", view, async (req) => forecastProductDemand(ctx, { locationId: locationOf(req), from: query(req).from, days: days(req, 3, 14) }));
   app.get("/api/planning/accuracy", view, async (req) => forecastAccuracy(ctx, locationOf(req), days(req, 28, 90)));
-  app.get("/api/planning/briefing", view, async (req) => briefing(ctx, locationOf(req)));
+  app.get("/api/planning/briefing", view, async (req) => briefing(ctx, locationOf(req), { lang: requestLang(ctx, req) }));
   app.get("/api/planning/calendar", view, async (req) => {
     const p = locationProfile(ctx, locationOf(req));
     const from = query(req).from ?? todayLocal();

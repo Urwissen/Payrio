@@ -7,6 +7,7 @@ import { AmountPad, Field, Kpi, Modal, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
 import { dateTime, money } from "../../format";
 import { t } from "../../i18n";
+import { LanguagePicker } from "../../components/LanguagePicker";
 import { useSession } from "../../session";
 
 const DENOMINATIONS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
@@ -68,7 +69,10 @@ export function PosMore() {
           <button className="btn" onClick={() => flushQueue().then(() => nav(0))}>{t("Sync now")}</button>
         </div>
         <div className="panel stack">
-          <h2>{t("Shortcuts")}</h2>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <h2 style={{ margin: 0 }}>{t("Shortcuts")}</h2>
+            <LanguagePicker variant="buttons" />
+          </div>
           <div className="row">
             <button className="btn" onClick={() => nav("/kds")}>{t("Kitchen display")}</button>
             <button className="btn" onClick={() => nav("/reservations")}>{t("Reservations")}</button>
@@ -76,6 +80,7 @@ export function PosMore() {
             <button className="btn" onClick={() => nav("/pos/tasks")}>☑ {t("Checklists")}</button>
             <button className="btn" onClick={() => setWaste(true)}>🗑 {t("Log waste")}</button>
             <button className="btn" onClick={() => nav("/team")}>📱 {t("Team app")}</button>
+            <button className="btn" onClick={() => nav("/home")}>🏠 {t("Home")}</button>
             {regId && <button className="btn" onClick={() => nav("/kiosk")}>🙋 {t("Kiosk mode")}</button>}
             {regId && <button className="btn" onClick={() => window.open(`/display/${regId}`, "payrio-display", "popup")}>🖥 {t("Customer display")}</button>}
             {can("reports.view") && <button className="btn" onClick={() => nav("/admin")}>{t("Back office")}</button>}

@@ -214,7 +214,7 @@ export function registerPosRoutes(app: FastifyInstance, ctx: Ctx) {
     // A receipt printed again after payment is a copy and must be marked as such.
     const status = db.byId<{ status: string }>("orders", param(req, "id"))?.status;
     const isCopy = status === "paid" || status === "refunded" || status === "partially_refunded";
-    return printReceipt(ctx, param(req, "id"), { printerId: b.printerId, title: isCopy ? "KOPIE" : undefined });
+    return printReceipt(ctx, param(req, "id"), { printerId: b.printerId, title: isCopy ? "copy" : undefined });
   });
 
   /** Price preview without persisting (used offline-first by the client to cross check). */

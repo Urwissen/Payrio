@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { lang, setLang, t } from "./i18n";
+import { t } from "./i18n";
+import { LanguagePicker } from "./components/LanguagePicker";
 import { useOnline } from "./hooks";
 import { useSession } from "./session";
 import { HygienePrompt } from "./pages/team/Hygiene";
@@ -9,6 +10,8 @@ interface NavItem {
   to: string;
   label: string;
   perm?: string;
+  /** Alternative: one of these permissions is enough. */
+  anyPerm?: string[];
 }
 
 const NAV: { group: string; items: NavItem[] }[] = [
@@ -18,17 +21,9 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin", label: "Dashboard", perm: "reports.view" },
       { to: "/admin/reports", label: "Reports", perm: "reports.view" },
       { to: "/admin/saved-reports", label: "Saved & scheduled reports", perm: "reports.view" },
-      { to: "/admin/accounting", label: "Accounting", perm: "reports.view" },
-      { to: "/admin/invoices", label: "Invoices (e-invoice)", perm: "customers.manage" },
+      { to: "/admin/accounting", label: "Accounting", anyPerm: ["reports.view", "accounting.export"] },
+      { to: "/admin/invoices", label: "Invoices (e-invoice)", anyPerm: ["customers.manage", "accounting.export"] },
       { to: "/admin/commissions", label: "Sales commission", perm: "reports.view" },
-    ],
-  },
-  {
-    group: "Planning",
-    items: [
-      { to: "/admin/assistant", label: "✨ Assistant", perm: "reports.view" },
-      { to: "/admin/forecast", label: "Forecast & staffing", perm: "reports.view" },
-      { to: "/admin/events", label: "Events", perm: "reports.view" },
     ],
   },
   {
@@ -118,7 +113,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/live-labour", label: "Live labour cost", perm: "reports.view" },
       { to: "/admin/absences", label: "Leave & swaps", perm: "timeclock.manage" },
       { to: "/admin/timesheets", label: "Timesheets & tips", perm: "timeclock.manage" },
-      { to: "/admin/payroll", label: "Payroll export", perm: "timeclock.manage" },
+      { to: "/admin/payroll", label: "Payroll export", anyPerm: ["timeclock.manage", "accounting.export"] },
       { to: "/admin/shifts", label: "Shift list", perm: "timeclock.manage" },
       { to: "/admin/task-lists", label: "Checklists", perm: "employees.manage" },
       { to: "/admin/haccp", label: "HACCP log", perm: "reports.view" },
@@ -148,16 +143,39 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-/** Back office shell with a permission-aware sidebar. */
+const ALL_KEY = "payrio.nav.all";
+
+/**
+ * Back office shell. The menu is built from the employee's workspace (role): their own tasks
+ * first; everything else they may open stays one tap away under "All functions", with the
+ * groups that matter for the role on top. The owner sees the full menu. On phones a bottom
+ * tab bar holds the 3-4 most used destinations of the role.
+ */
 export function AdminLayout() {
-  const { employee, logout, can } = useSession();
+  const { employee, logout, can, canAny, workspace } = useSession();
   const nav = useNavigate();
   const online = useOnline();
   const [menu, setMenu] = useState(false);
+  const [showAll, setShowAll] = useState(() => localStorage.getItem(ALL_KEY) === "1");
   const where = useLocation();
   useEffect(() => setMenu(false), [where.pathname]);
+  const allowed = (i: NavItem) => (!i.perm || can(i.perm)) && (!i.anyPerm || canAny(i.anyPerm));
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length);
+  const everything = !workspace || workspace.navGroups.includes("*");
+  const focus = everything ? groups : groups.filter((g) => workspace!.navGroups.includes(g.group));
+  const rest = everything ? [] : groups.filter((g) => !workspace!.navGroups.includes(g.group));
+  const toggleAll = () => {
+    localStorage.setItem(ALL_KEY, showAll ? "0" : "1");
+    setShowAll(!showAll);
+  };
+  const renderGroup = (g: (typeof groups)[number]) => (
+    <div key={g.group}>
+      <div className="group">{t(g.group)}</div>
+      {g.items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/admin"}>{t(i.label)}</NavLink>)}
+    </div>
+  );
   return (
-    <div className="app">
+    <div className="app has-tabs">
       <div className="mobile-bar no-print">
         <button onClick={() => setMenu(!menu)} aria-label={t("Menu")}>{menu ? "✕" : "☰"}</button>
         <div className="brand">Pay<span>rio</span></div>
@@ -166,31 +184,61 @@ export function AdminLayout() {
       </div>
       <nav className={`sidebar no-print ${menu ? "open" : ""}`}>
         <div className="brand">Pay<span>rio</span></div>
-        <NavLink to="/team">📱 {t("Team app")}</NavLink>
-        {can("pos.sell") && <NavLink to="/pos">🧾 {t("POS")}</NavLink>}
-        {can("kitchen.view") && <NavLink to="/kds">🍳 {t("Kitchen display")}</NavLink>}
-        {NAV.map((g) => {
-          const items = g.items.filter((i) => !i.perm || can(i.perm));
-          if (!items.length) return null;
-          return (
-            <div key={g.group}>
-              <div className="group">{t(g.group)}</div>
-              {items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/admin"}>{t(i.label)}</NavLink>)}
-            </div>
-          );
-        })}
+        <NavLink to="/home">🏠 {t("Home")}</NavLink>
+        {workspace && !everything && (
+          <div>
+            <div className="group">{workspace.icon} {t(workspace.label)}</div>
+            {workspace.tiles.map((i) => <NavLink key={i.to} to={i.to} end>{i.icon} {t(i.label)}</NavLink>)}
+          </div>
+        )}
+        {everything && (
+          <>
+            <NavLink to="/team">📱 {t("Team app")}</NavLink>
+            {can("pos.sell") && <NavLink to="/pos">🧾 {t("POS")}</NavLink>}
+            {can("kitchen.view") && <NavLink to="/kds">🍳 {t("Kitchen display")}</NavLink>}
+          </>
+        )}
+        {everything && groups.map(renderGroup)}
+        {!everything && focus.length + rest.length > 0 && (
+          <>
+            <button type="button" className="nav-more" onClick={toggleAll} aria-expanded={showAll}>
+              {showAll ? "▾" : "▸"} {t("All functions")}
+            </button>
+            {showAll && [...focus, ...rest].map(renderGroup)}
+          </>
+        )}
         <div style={{ flex: 1 }} />
         <div className="small" style={{ padding: "0.5rem 0.75rem", color: "#9ca3af" }}>
           {employee?.first_name} {employee?.last_name ?? ""} · {t(employee?.role ?? "")}
         </div>
-        <a href="#" onClick={(e) => { e.preventDefault(); setLang(lang() === "de" ? "en" : "de"); }}>🌐 {lang() === "de" ? "English" : "Deutsch"}</a>
+        <LanguagePicker className="sidebar-select" />
         <a href="#" onClick={(e) => { e.preventDefault(); logout(); nav("/login"); }}>⎋ {t("Log out")}</a>
       </nav>
       <main className="main">
         {!online && <div className="offline-banner">{t("Offline: changes are saved locally and synced later")}</div>}
         <Outlet />
       </main>
+      {workspace && <BottomTabs tabs={workspace.tabs} onMenu={() => setMenu(!menu)} menuOpen={menu} />}
     </div>
+  );
+}
+
+/** Phone bottom bar: the role's main destinations and the menu. */
+function BottomTabs({ tabs, onMenu, menuOpen }: { tabs: { to: string; icon: string; label: string }[]; onMenu: () => void; menuOpen: boolean }) {
+  const where = useLocation();
+  return (
+    <nav className="bottom-tabs no-print" aria-label={t("Main navigation")}>
+      {tabs.slice(0, 4).map((tab) => (
+        <NavLink key={tab.to} to={tab.to} end className={() => (where.pathname === tab.to && !menuOpen ? "on" : "")}>
+          <span className="ico" aria-hidden>{tab.icon}</span>
+          {t(tab.label)}
+        </NavLink>
+      ))}
+      <button type="button" className={menuOpen ? "on" : ""} onClick={onMenu} aria-expanded={menuOpen}>
+        <span className="ico" aria-hidden>☰</span>
+        {t("Menu")}
+      </button>
+    </nav>
   );
 }
 

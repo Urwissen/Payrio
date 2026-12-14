@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { Modal, NumPad, useToast } from "../components/ui";
 import { money } from "../format";
-import { lang, setLang, t } from "../i18n";
+import { locale, t } from "../i18n";
+import { LanguagePicker } from "../components/LanguagePicker";
 import { useSession } from "../session";
 import { CartLine, CartList, cartTotal, GuestMenu, PublicMenu, toApiLines } from "./public/GuestMenu";
 
@@ -90,7 +91,7 @@ export function Kiosk() {
             <button onClick={() => choose("dine_in")}>🍽<br />{t("Eat in")}</button>
             <button onClick={() => choose("takeaway")}>🥡<br />{t("Take away")}</button>
           </div>
-          <button className="btn ghost" onClick={() => setLang(lang() === "de" ? "en" : "de")}>{lang() === "de" ? "English" : "Deutsch"}</button>
+          <LanguagePicker variant="buttons" guest />
         </div>
       )}
       {step === "menu" && menu && (

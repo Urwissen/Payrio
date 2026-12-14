@@ -30,7 +30,7 @@ export function seed(ctx: Ctx) {
     db.setSetting("fiscal", { provider: "software" });
 
     const roles: Record<string, string> = {};
-    for (const [key, r] of Object.entries(DEFAULT_ROLES)) roles[key] = db.insert<{ id: string }>("roles", { id: `role_${key}`, name: r.name, permissions: r.permissions }).id;
+    for (const [key, r] of Object.entries(DEFAULT_ROLES)) roles[key] = db.insert<{ id: string }>("roles", { id: `role_${key}`, name: r.name, permissions: r.permissions, profile: r.profile }).id;
 
     const bistro = db.insert<Row & { id: string }>("locations", { name: "Payrio Bistro", kind: "hospitality", street: "Torstraße 1", zip: "10119", city: "Berlin", phone: "030 1234567", vat_id: "DE123456789", tax_number: "30/123/45678" });
     const store = db.insert<Row & { id: string }>("locations", { name: "Payrio Store", kind: "retail", street: "Kastanienallee 20", zip: "10435", city: "Berlin", phone: "030 7654321", vat_id: "DE123456789", tax_number: "30/123/45678" });
@@ -54,6 +54,9 @@ export function seed(ctx: Ctx) {
     emp("Sam", "Service", "server", "1111", { location_ids: [bistro.id] });
     emp("Kim", "Kasse", "cashier", "4444", { location_ids: [store.id] });
     emp("Chris", "Koch", "kitchen", "3333", { location_ids: [bistro.id], tip_weight: 0.5 });
+    emp("Nino", "Bar", "bartender", "1337", { location_ids: [bistro.id], language: "ka" });
+    emp("Lena", "Lager", "stock", "6060", { email: "stock@payrio.local", password_hash: hashSecret("payrio-stock") });
+    emp("Tamar", "Buchhaltung", "accountant", "1338", { email: "accountant@payrio.local", password_hash: hashSecret("payrio-accountant"), hourly_wage: 0, language: "en" });
 
     // ---- Hospitality catalog ----
     const cat = (name: string, color: string, sort: number, extra: Row = {}) => db.insert<{ id: string }>("categories", { name, color, sort, ...extra }).id;

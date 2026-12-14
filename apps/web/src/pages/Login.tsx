@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { NumPad, useToast } from "../components/ui";
-import { lang, setLang, t } from "../i18n";
+import { t } from "../i18n";
+import { LanguagePicker } from "../components/LanguagePicker";
 import { useSession } from "../session";
 
 export function Login() {
@@ -18,7 +19,7 @@ export function Login() {
     try {
       const r = await api.post("/api/auth/pin", { pin: value, registerId: device.registerId, locationId: device.registerId ? undefined : device.locationId });
       login(r.token, r.employee);
-      nav(r.employee.permissions.includes("pos.sell") ? "/pos" : r.employee.permissions.includes("kitchen.view") ? "/kds" : "/admin");
+      nav("/");
     } catch (e) {
       setPin("");
       fail(e);
@@ -35,7 +36,7 @@ export function Login() {
     try {
       const r = await api.post("/api/auth/login", { email, password });
       login(r.token, r.employee);
-      nav("/admin");
+      nav("/");
     } catch (err) {
       fail(err);
     }
@@ -67,7 +68,7 @@ export function Login() {
           <button className="btn ghost small" onClick={() => setMode(mode === "pin" ? "password" : "pin")}>
             {mode === "pin" ? t("Back office login") : t("PIN login")}
           </button>
-          <button className="btn ghost small" onClick={() => setLang(lang() === "de" ? "en" : "de")}>{lang() === "de" ? "English" : "Deutsch"}</button>
+          <LanguagePicker variant="buttons" />
         </div>
         {!device.registerId && mode === "pin" && <p className="small muted">{t("This device is not assigned to a register yet. Log in to the back office and open Device setup.")}</p>}
       </div>

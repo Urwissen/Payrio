@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { Empty, Field, Kpi, Modal, MoneyInput, StatusBadge, useToast } from "../../components/ui";
 import { useApi, useRealtime } from "../../hooks";
-import { date, dateTime, money, time, today } from "../../format";
-import { lang, t } from "../../i18n";
+import { date, dateTime, money, num, time, today, weekdayShort } from "../../format";
+import { t } from "../../i18n";
 import { LiveLabourCard } from "../team/TeamApp";
 import { useLocationChoice } from "./CostControl";
 
@@ -15,8 +15,8 @@ const monday = (d: string) => {
   const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
   return addDays(d, wd === 0 ? -6 : 1 - wd);
 };
-const pct = (v: number) => `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })} %`;
-const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(lang() === "de" ? "de-DE" : "en-GB", { weekday: "short", day: "2-digit", month: "2-digit" });
+const pct = (v: number) => `${num(v, 1)} %`;
+const dayLabel = (d: string) => weekdayShort(`${d}T12:00:00`);
 
 // ---------------------------------------------------------------------------
 // Staff planner

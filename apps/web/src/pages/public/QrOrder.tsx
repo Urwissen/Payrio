@@ -3,7 +3,8 @@ import { useParams } from "react-router-dom";
 import { api } from "../../api";
 import { Modal, useToast } from "../../components/ui";
 import { money } from "../../format";
-import { lang, setLang, t } from "../../i18n";
+import { locale, t } from "../../i18n";
+import { LanguagePicker } from "../../components/LanguagePicker";
 import { PaymentResult, SplitPayModal } from "./Pay";
 import { CartLine, CartList, cartTotal, GuestMenu, PublicMenu, toApiLines } from "./GuestMenu";
 
@@ -54,7 +55,7 @@ export function QrOrder() {
           <h1 style={{ margin: 0 }}>{info.table.location}</h1>
           <div className="muted">{t("Table")} {info.table.name}</div>
         </div>
-        <button className="btn" onClick={() => setLang(lang() === "de" ? "en" : "de")}>{lang() === "de" ? "EN" : "DE"}</button>
+        <LanguagePicker variant="buttons" />
       </div>
       <PaymentResult onDone={() => void load()} />
       <div className="row" style={{ marginBottom: "1rem", flexWrap: "wrap" }}>

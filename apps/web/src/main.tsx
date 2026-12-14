@@ -1,9 +1,9 @@
-import { StrictMode } from "react";
+import { ReactNode, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ToastProvider } from "./components/ui";
 import { SessionProvider } from "./session";
-import { lang } from "./i18n";
+import { deviceLang, lang, onLangChange, setLang } from "./i18n";
 import { applyTaxCountry, setCurrency, type TaxCountry } from "@payrio/core";
 import "./styles.css";
 
@@ -31,14 +31,25 @@ async function loadLocale() {
   }
 }
 
-void loadLocale().finally(() =>
+/** Re-renders the app when the language changes (no reload, the URL and session stay). */
+function LangRoot({ children }: { children: ReactNode }) {
+  const [current, setCurrent] = useState(lang());
+  useEffect(() => onLangChange(setCurrent), []);
+  return <div key={current} style={{ display: "contents" }}>{children}</div>;
+}
+
+void loadLocale().finally(() => {
+  // first visit: the merchant default language is known only now
+  if (!localStorage.getItem("payrio.lang") && !localStorage.getItem("payrio.token")) setLang(deviceLang(), { remember: false });
   createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ToastProvider>
-      <SessionProvider>
-        <App />
-      </SessionProvider>
-    </ToastProvider>
-  </StrictMode>,
-),
-);
+    <StrictMode>
+      <ToastProvider>
+        <SessionProvider>
+          <LangRoot>
+            <App />
+          </LangRoot>
+        </SessionProvider>
+      </ToastProvider>
+    </StrictMode>,
+  );
+});
