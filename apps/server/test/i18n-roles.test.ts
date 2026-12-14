@@ -38,7 +38,7 @@ beforeAll(async () => {
 
 describe("role workspaces", () => {
   it("returns the workspace and language with the login", async () => {
-    const bar = ok(await call<any>("POST", "/api/auth/pin", undefined, { pin: "1313", registerId: "reg_bistro_1" }));
+    const bar = ok(await call<any>("POST", "/api/auth/pin", undefined, { pin: "1337", registerId: "reg_bistro_1" }));
     expect(bar.employee.profile).toBe("bartender");
     expect(bar.employee.language).toBe("ka");
     const kitchen = ok(await call<any>("POST", "/api/auth/pin", undefined, { pin: "3333" }));

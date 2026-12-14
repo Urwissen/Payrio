@@ -54,9 +54,9 @@ export function seed(ctx: Ctx) {
     emp("Sam", "Service", "server", "1111", { location_ids: [bistro.id] });
     emp("Kim", "Kasse", "cashier", "4444", { location_ids: [store.id] });
     emp("Chris", "Koch", "kitchen", "3333", { location_ids: [bistro.id], tip_weight: 0.5 });
-    emp("Nino", "Bar", "bartender", "1313", { location_ids: [bistro.id], language: "ka" });
+    emp("Nino", "Bar", "bartender", "1337", { location_ids: [bistro.id], language: "ka" });
     emp("Lena", "Lager", "stock", "6060", { email: "stock@payrio.local", password_hash: hashSecret("payrio-stock") });
-    emp("Tamar", "Buchhaltung", "accountant", "7070", { email: "accountant@payrio.local", password_hash: hashSecret("payrio-accountant"), hourly_wage: 0, language: "en" });
+    emp("Tamar", "Buchhaltung", "accountant", "1338", { email: "accountant@payrio.local", password_hash: hashSecret("payrio-accountant"), hourly_wage: 0, language: "en" });
 
     // ---- Hospitality catalog ----
     const cat = (name: string, color: string, sort: number, extra: Row = {}) => db.insert<{ id: string }>("categories", { name, color, sort, ...extra }).id;
