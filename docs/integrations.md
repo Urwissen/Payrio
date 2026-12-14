@@ -103,6 +103,21 @@ For businesses that keep an existing shop: products are published from Payrio, s
 
 Deposits are booked as "not taxable" (VAT id 5) and the VAT is charged on the final sale. This is the usual treatment for a down payment on goods that are not yet specified; for a deposit on a specific item, VAT may be due on receipt of the deposit. Check with your tax adviser.
 
+## Card terminals in the cloud
+
+- **SumUp** (`sumup`): API key and merchant code; the reader id is set per register under **Setup → Registers & terminals** (type "SumUp Solo"). The POS sends the amount to the reader and waits for the result, which SumUp posts to `/api/webhooks/terminals/sumup`. SumUp does not sign these callbacks, so each checkout gets an unguessable transaction id and the result is only accepted for a pending checkout.
+- **Stripe Terminal**: uses the Stripe key from online payments; set the reader id (`tmr_…`) per register (type "Stripe Terminal"). Payments and tab pre-authorisations (manual capture) are driven from the server.
+- **ZVT** pre-authorisation for bar tabs uses reservation (06 22), booking (06 24) and partial reversal (06 25). Test this on your terminal before going live; not every network operator enables reservations.
+
+## E-invoices
+
+- **E-invoice** (`einvoice`): IBAN, BIC, bank, contact, payment terms, number prefix and the default profile (XRechnung 3.0 or EN 16931/ZUGFeRD). Seller data comes from the company settings (name, address, VAT id, tax number, e-mail, phone). For public-sector customers enter the buyer reference (Leitweg-ID) on the customer.
+- Incoming XRechnung (CII), UBL and ZUGFeRD/Factur-X PDFs uploaded under document import are parsed directly, without Claude.
+
+## Payroll
+
+- **Payroll** (`payroll`): DATEV consultant and client number, region and the wage type numbers for hours, Sunday, holiday and night premiums. Employees need a personnel number. Check the wage types and the LODAS file with your tax adviser or payroll office before the first import.
+
 ## Claude (AI)
 
 `anthropic`: an Anthropic API key. Used for:

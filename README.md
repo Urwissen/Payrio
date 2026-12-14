@@ -87,6 +87,11 @@ Guest pages (no login), with ids from the back office:
 - **Delivery platforms**: Wolt, Glovo, Bolt Food, Uber Eats and Lieferando orders arrive in a POS inbox and in the kitchen, with accept and reject, preparation time, menu sync, sold-out sync and "ready" status back to the platform.
 - **Reserve with Google** booking server, reservation reminders by e-mail or SMS.
 - **Checklists** for opening, closing and HACCP with schedules and proof (measured value, initials, photo).
+- **Bar tabs** with card pre-authorisation: open a tab with a limit, the card is reserved on the terminal (ZVT, SumUp, Stripe Terminal), the POS warns near the limit and the final amount is captured on close, unused reservations are released.
+- **Youth protection**: products marked 16+ or 18+ ask for an ID check (optional date of birth) before they can be added; refusals and checks are logged.
+- **Bottle deposit (Pfand)**: deposit items are added automatically with the drink, empties are taken back as negative lines with cash payout, deposits are excluded from discounts and service charge and exported with their own DSFinV-K business case types.
+- **Entertainment receipts (Bewirtungsbeleg)** with occasion and guests, printed from any paid order.
+- **Pickup board** (`/board/:locationId`) with "in preparation" and "ready" order numbers and a **digital menu board** (`/menu-board/:locationId`, optional rotation) for TVs.
 
 ### Cost control and team operations
 - **Recipes with live food cost**: nested sub-recipes, trim loss, cost per dish from the current average purchase price, margin, food cost % against a target, suggested price for the target and price-increase alerts on goods receipt.
@@ -110,6 +115,9 @@ Guest pages (no login), with ids from the back office:
 - **Quotes** that convert into a sale, **special orders** from suppliers, **repairs and service orders** with status history, **layaways** and **deposits**.
 - **Supplier returns** with stock booking and credit tracking.
 - **Invoice and delivery note import**: Claude reads a PDF or photo, matches the lines to products and books the goods receipt after review.
+- **Lots and best-before dates**: lot number and date captured on goods receipt, stock is used first-expiry-first-out, expiry list, write-off of a lot and traceability from a lot to the orders that used it.
+- **Bar count by weight**: open bottles are weighed during a stock count and converted to units from the full and empty weight.
+- **Customer groups** with group discount, group prices per product and payment terms, for B2B and staff prices.
 - **Labels** with EAN-13, EAN-8 or Code 128 barcodes, printed from the product list.
 - **Web shop**: headless Storefront API for an own shop (catalogue, carts, checkout, customer accounts, subscriptions, sitemap and product feed), shipments with tracking, abandoned cart reminders; two-way sync with Shopify, WooCommerce and Shopware.
 - **RS.ge waybills (Georgia)**: incoming waybills are imported and booked as goods receipt, outgoing waybills are created and closed.
@@ -130,6 +138,8 @@ Guest pages (no login), with ids from the back office:
 - **Audit log** of sensitive actions.
 - **Marketing**: customer segments, e-mail and SMS campaigns, automations (birthday, win-back, welcome, after visit), review requests, Meta Conversions API.
 - **Accounting**: DATEV booking batch export, daily revenue to lexoffice.
+- **E-invoices**: invoices from orders or written by hand, credit notes, XRechnung 3.0 (CII) and ZUGFeRD/EN 16931 XML, sent by e-mail with the XML attached, open items and overdue list; incoming XRechnung, UBL and ZUGFeRD PDFs are read without AI and booked as goods receipt.
+- **Payroll export**: monthly hours per employee with Sunday, holiday and night premiums according to § 3b EStG, export to DATEV LODAS or CSV; **sales commission** per product, category or employee.
 - **Digital receipts** by e-mail or SMS, gift receipts without prices.
 - **Developer platform**: REST API with API keys, signed outgoing webhooks for orders, products, stock, customers and reservations.
 - **Countries**: Germany (VAT, TSE, DSFinV-K) and Georgia (VAT 18 %, GEL, RS.ge, no TSE).
@@ -177,7 +187,7 @@ Print agent (`bun run --filter @payrio/server print-agent`): `PAYRIO_URL`, `PAYR
 ## Hardware
 
 - **Receipt, kitchen and bar printers**: any ESC/POS network printer (raw TCP, port 9100). Either the server prints directly (`PAYRIO_DIRECT_PRINT=1`) or the local print agent polls the job queue. Without a configured printer, jobs stay in the queue and can be previewed in the back office.
-- **Card terminals**: ZVT over TCP (registration, authorisation, status parsing), configured per register under **Setup → Registers & terminals**. A simulator and an "external terminal" mode (amount typed on the terminal, payment confirmed on the POS) are included.
+- **Card terminals**: ZVT over TCP (registration, authorisation, pre-authorisation and capture, status parsing), SumUp Solo through the SumUp Cloud API and Stripe Terminal readers driven from the server, configured per register under **Setup → Registers & terminals**. A simulator and an "external terminal" mode (amount typed on the terminal, payment confirmed on the POS) are included.
 - **Barcode scanners**: USB or Bluetooth scanners in keyboard mode work everywhere in the POS and in stock counts.
 - **Cash drawers**: opened through the receipt printer (ESC/POS pulse).
 
