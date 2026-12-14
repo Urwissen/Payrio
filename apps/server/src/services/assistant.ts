@@ -12,6 +12,9 @@ import { forecastAccuracy, forecastRange, locationProfile, productDemandFor, sta
 import { stockLevels } from "./inventory.js";
 import * as reports from "./reports.js";
 import { timesheet } from "./timeclock.js";
+import { ensureSignals, listSignals, productTrends } from "./market.js";
+import { recommendations } from "./recommendations.js";
+import { listPosts, socialSuggestions } from "./social.js";
 
 /**
  * The business assistant: Claude with tools over Payrio's data (sales, forecast, staff, stock,
@@ -141,6 +144,46 @@ export const TOOLS: ToolDef[] = [
       const f = await forecastRange(a.ctx, { locationId: loc, from: i.from, days: i.days });
       const d = productDemandFor(a.ctx, loc, f.days);
       return { from: f.days[0]?.date, to: f.days.at(-1)?.date, products: cap(d.products, 60), ingredients: cap(d.ingredients, 80) };
+    },
+  }),
+  tool({
+    name: "market_signals",
+    label: "Markt & Trends",
+    description:
+      "External signals for the location: local events nearby with attendance, distance and expected demand impact (%), school holidays, Google search trends, food/drink trends and social media trends (change in % vs. previous period), plus menu items affected by a trend. Entries with simulated=1 are demo data until API keys are set; say so.",
+    schema: z.object({ location_id: locationId, kinds: z.array(z.enum(["local_event", "school_holiday", "search_trend", "food_trend", "drink_trend", "social_trend"])).optional() }),
+    run: async (i, a) => {
+      const loc = i.location_id ?? a.locationId;
+      await ensureSignals(a.ctx, loc);
+      return {
+        signals: cap(listSignals(a.ctx, loc, { kinds: i.kinds }).map((s) => ({ id: s.id, kind: s.kind, title: s.title, category: s.category, from: s.starts_on, to: s.ends_on, attendance: s.attendance, distance_km: s.distance_km, impact_percent: s.impact_percent, score: s.score, change_percent: s.change_percent, simulated: s.simulated, source: s.source })), 80),
+        menu_items_affected: productTrends(a.ctx, loc).slice(0, 20).map((t) => ({ name: t.name, demand_factor: t.factor, trend: t.signal.title })),
+      };
+    },
+  }),
+  tool({
+    name: "recommendations",
+    label: "Handlungsempfehlungen",
+    description: "Prioritised actions for the next days derived from forecast, events nearby, holidays, weather and trends: staff, purchasing, menu, marketing, operations, with steps, reasons and revenue effect (cents).",
+    schema: z.object({ location_id: locationId, days: z.number().int().min(3).max(21).default(14) }),
+    run: async (i, a) => {
+      const loc = i.location_id ?? a.locationId;
+      await ensureSignals(a.ctx, loc);
+      return cap((await recommendations(a.ctx, loc, { days: i.days, lang: "de" })).recommendations.filter((r) => r.status === "open"), 25);
+    },
+  }),
+  tool({
+    name: "social_plan",
+    label: "Social-Media-Plan",
+    description: "Planned social media posts and fresh post suggestions (date, time, channels, format, caption, hashtags, reason) matching events, holidays, weather and trends. Use to advise what to post when.",
+    schema: z.object({ location_id: locationId }),
+    run: async (i, a) => {
+      const loc = i.location_id ?? a.locationId;
+      await ensureSignals(a.ctx, loc);
+      return {
+        planned: listPosts(a.ctx, loc, { from: todayLocal() }).map((p) => ({ id: p.id, status: p.status, scheduled_at: p.scheduled_at, channels: p.channels, caption: p.caption })),
+        suggestions: cap((await socialSuggestions(a.ctx, loc, { lang: "de" })).filter((s) => !s.planned), 20),
+      };
     },
   }),
   tool({
@@ -282,6 +325,7 @@ How to work:
 - Be concrete: give numbers, dates, quantities and a short prioritised list of actions. Name the assumption behind each estimate and say how confident the forecast is (it has a range and a confidence level). If data is missing, say what is missing and what the user can enter in Payrio to improve it.
 - Keep answers compact and easy to read on a phone: short paragraphs, bullet points, at most one small table.
 - Answer in the language of the user's message (German by default).
+- Trends and local events: call market_signals first (the system tracks events nearby, school holidays, Google/food/drink/social trends), then recommendations and social_plan for what to do and what to post. Use web search only for what these tools do not cover.
 - You can create event drafts with create_event when the user asks you to plan or record an event. Never claim to have changed anything else (shifts, orders, prices); instead tell the user where in Payrio to do it.`;
 
 // ---------------------------------------------------------------------------- conversation loop

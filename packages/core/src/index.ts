@@ -28,3 +28,4 @@ export * from "./workspaces.js";
 export * from "./losscontrol.js";
 export * from "./training.js";
 export * from "./training-content.js";
+export * from "./signals.js";

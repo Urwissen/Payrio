@@ -29,6 +29,8 @@ import { Assistant } from "./pages/planning/Assistant";
 import { Commissions, CustomerGroups, Invoices, Lots, Payroll, Screens } from "./pages/backoffice/Business";
 import { MenuBoard, PickupBoard } from "./pages/public/Boards";
 import { ForecastPage } from "./pages/planning/Forecast";
+import { MarketPage } from "./pages/planning/Market";
+import { SocialPage } from "./pages/planning/Social";
 import { EventDetail, EventsPage } from "./pages/planning/Events";
 import { CountAnalysis, FoodCost, MenuEngineering, PrepList, Reorder, Waste } from "./pages/backoffice/CostControl";
 import { Absences, HaccpLog, LiveLabour, StaffPlanner, TeamQuality } from "./pages/backoffice/Team";
@@ -128,6 +130,8 @@ export function App() {
           <Route path="inbox" element={<Protected anyPerm={["reservations.manage", "purchasing.manage", "employees.manage"]}><Inbox /></Protected>} />
           <Route path="assistant" element={<Protected perm="reports.view"><Assistant /></Protected>} />
           <Route path="forecast" element={<Protected perm="reports.view"><ForecastPage /></Protected>} />
+          <Route path="market" element={<Protected perm="reports.view"><MarketPage /></Protected>} />
+          <Route path="social" element={<Protected perm="reports.view"><SocialPage /></Protected>} />
           <Route path="events" element={<Protected perm="reports.view"><EventsPage /></Protected>} />
           <Route path="events/:id" element={<Protected perm="reports.view"><EventDetail /></Protected>} />
           <Route path="invoices" element={<Protected anyPerm={["customers.manage", "accounting.export"]}><Invoices /></Protected>} />

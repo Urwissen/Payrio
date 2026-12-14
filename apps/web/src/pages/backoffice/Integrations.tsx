@@ -94,6 +94,22 @@ const INTEGRATIONS: { key: string; title: string; group: string; description: st
     fields: [{ key: "enabled", label: "Active", kind: "bool" }, { key: "apiKey", label: "Open-Meteo API key", kind: "secret", hint: "optional" }],
   },
   {
+    key: "signals", title: "Market signals (events, trends)", group: "General", description: "Events nearby, school holidays, Google Trends and food, drink and social media trends for the forecast, recommendations and social planner. Without keys demo data is shown.",
+    fields: [
+      { key: "enabled", label: "Active", kind: "bool" }, { key: "demoData", label: "Show demo data where no key is set", kind: "bool" }, { key: "radiusKm", label: "Radius for events (km)", kind: "number" },
+      { key: "predicthqToken", label: "PredictHQ access token (events with attendance)", kind: "secret" }, { key: "ticketmasterKey", label: "Ticketmaster API key (alternative)", kind: "secret" },
+      { key: "schoolHolidays", label: "School holidays (OpenHolidays, free)", kind: "bool" }, { key: "serpApiKey", label: "SerpApi key (Google Trends)", kind: "secret" },
+      { key: "aiTrendScan", label: "Food, drink and social trends via Claude web search", kind: "bool" }, { key: "keywords", label: "Extra search terms", kind: "list", hint: "Brunch, Weihnachtsfeier …" },
+    ],
+  },
+  {
+    key: "social", title: "Social media publishing (Facebook, Instagram)", group: "Marketing", description: "Publishes planned posts through the Meta Graph API. Without a token posts run in demo mode.",
+    fields: [
+      { key: "pageAccessToken", label: "Page access token", kind: "secret" }, { key: "facebookPageId", label: "Facebook page ID" }, { key: "instagramAccountId", label: "Instagram business account ID" },
+      { key: "autoPublish", label: "Publish scheduled posts automatically", kind: "bool" }, { key: "hashtags", label: "Standard hashtags", kind: "list" }, { key: "apiVersion", label: "Graph API version" },
+    ],
+  },
+  {
     key: "rsge", title: "RS.ge waybills (Georgia)", group: "Georgia", description: "Imports incoming waybills and books stock, creates outgoing waybills.",
     fields: [{ key: "su", label: "Service user" }, { key: "sp", label: "Service password", kind: "secret" }, { key: "locationId", label: "Receiving location ID" }, { key: "pollDays", label: "Days to look back", kind: "number" }, { key: "autoBookIncoming", label: "Book incoming stock automatically", kind: "bool" }],
   },

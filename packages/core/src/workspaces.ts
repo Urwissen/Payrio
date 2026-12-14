@@ -68,6 +68,8 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
       { to: "/admin/assistant", icon: "✨", label: "Assistant", hint: "Ask about your numbers", perms: ["reports.view"] },
       { to: "/admin/inbox", icon: "💬", label: "Inbox", hint: "WhatsApp, Telegram, phone, website", perms: ["reservations.manage", "purchasing.manage"] },
       { to: "/admin/forecast", icon: "🔮", label: "Forecast & staffing", hint: "Next 14 days", perms: ["reports.view"] },
+      { to: "/admin/market", icon: "🧭", label: "Market & actions", hint: "Events, trends, what to do", perms: ["reports.view"] },
+      { to: "/admin/social", icon: "📱", label: "Social media", hint: "Posts planned by trends", perms: ["reports.view"] },
       { to: "/admin/planner", icon: "🗓️", label: "Staff planner", hint: "Shifts and labour cost", perms: ["timeclock.manage"] },
       { to: "/admin/food-cost", icon: "🥩", label: "Food cost & recipes", perms: ["reports.view"] },
       LOSS,

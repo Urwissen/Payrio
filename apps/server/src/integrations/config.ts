@@ -19,6 +19,38 @@ export interface IntegrationSettings {
   anthropic: { apiKey?: string };
   /** Open-Meteo weather for forecasts. Without an API key the free (non-commercial) endpoint is used. */
   weather: { apiKey?: string; enabled?: boolean };
+  /**
+   * Market signals for planning. Without keys the simulator fills in demo data (demoData).
+   * Local events: PredictHQ (predicted attendance) or Ticketmaster Discovery; school holidays:
+   * OpenHolidays API (free); search trends: SerpApi (Google Trends); food, drink and social
+   * trends: Claude with web search (needs the Anthropic key).
+   */
+  signals: {
+    enabled?: boolean;
+    demoData?: boolean;
+    radiusKm?: number;
+    predicthqToken?: string;
+    ticketmasterKey?: string;
+    serpApiKey?: string;
+    schoolHolidays?: boolean;
+    aiTrendScan?: boolean;
+    /** extra search terms to watch besides the menu (e.g. "Brunch", "Weihnachtsfeier") */
+    keywords?: string[];
+  };
+  /**
+   * Social media publishing through the Meta Graph API (Facebook page, Instagram business account).
+   * Without a token posts are published in demo mode (nothing leaves the system).
+   */
+  social: {
+    facebookPageId?: string;
+    instagramAccountId?: string;
+    pageAccessToken?: string;
+    apiVersion?: string;
+    /** hashtags added to every post */
+    hashtags?: string[];
+    /** publish scheduled posts automatically when they are due */
+    autoPublish?: boolean;
+  };
   rsge: { su?: string; sp?: string; locationId?: string; autoBookIncoming?: boolean; pollDays?: number };
   google_reserve: { partnerId?: string; username?: string; password?: string; locationId?: string };
   datev: { consultantNumber?: string; clientNumber?: string; accountLength?: number; revenueAccounts?: Record<string, string>; cashAccount?: string; cardAccount?: string; tipAccount?: string };
@@ -71,6 +103,8 @@ export const INTEGRATION_DEFAULTS: { [K in IntegrationKey]: IntegrationSettings[
   payroll: { region: "DE-BE" },
   anthropic: {},
   weather: { enabled: true },
+  signals: { enabled: true, demoData: true, radiusKm: 5, schoolHolidays: true, aiTrendScan: false, keywords: [] },
+  social: { apiVersion: "v23.0", hashtags: [], autoPublish: true },
   rsge: { pollDays: 3, autoBookIncoming: false },
   google_reserve: {},
   datev: { accountLength: 4, cashAccount: "1000", cardAccount: "1360", tipAccount: "1590", revenueAccounts: { "1": "8400", "2": "8300", "5": "8200", "6": "8120" } },
@@ -88,7 +122,7 @@ export const INTEGRATION_DEFAULTS: { [K in IntegrationKey]: IntegrationSettings[
   channels: { reservationAgent: true, supplierReplies: true, walkInHoldPercent: 15, maxAgentPartySize: 10, supplierChannels: ["whatsapp", "telegram", "email"], notifyTeam: true },
 };
 
-const SECRET_FIELDS = new Set(["secretKey", "webhookSecret", "apiKey", "password", "authToken", "sp", "accessToken", "consumerSecret", "clientSecret", "appSecret", "botToken", "inboundEmailKey"]);
+const SECRET_FIELDS = new Set(["secretKey", "webhookSecret", "apiKey", "password", "authToken", "sp", "accessToken", "consumerSecret", "clientSecret", "appSecret", "botToken", "inboundEmailKey", "predicthqToken", "ticketmasterKey", "serpApiKey", "pageAccessToken"]);
 const MASK = "••••";
 
 export function getIntegration<K extends IntegrationKey>(db: Db, key: K): IntegrationSettings[K] {
@@ -114,7 +148,7 @@ export function isConfigured(db: Db, key: IntegrationKey): boolean {
     stripe: ["secretKey"], btcpay: ["url", "storeId", "apiKey"], coinbase: ["apiKey"], email: ["smtpHost", "from"], sms: ["accountSid", "authToken", "from"], sumup: ["apiKey", "merchantCode"],
     anthropic: ["apiKey"], rsge: ["su", "sp"], lexoffice: ["apiKey"], shopify: ["shop", "accessToken"], woocommerce: ["url", "consumerKey", "consumerSecret"],
     shopware: ["url", "clientId", "clientSecret"], meta: ["pixelId", "accessToken"], google_reserve: ["partnerId"],
-    whatsapp: ["phoneNumberId", "accessToken"], telegram: ["botToken"], voice: ["enabled"],
+    whatsapp: ["phoneNumberId", "accessToken"], social: ["pageAccessToken"], telegram: ["botToken"], voice: ["enabled"],
   };
   return (required[key] ?? []).every((f) => !!s[f]);
 }
