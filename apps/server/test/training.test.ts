@@ -5,7 +5,7 @@ import { buildApp } from "../src/app.js";
 import { createContext, Ctx, loadConfig } from "../src/context.js";
 import { Db } from "../src/db/index.js";
 import { seed } from "../src/seed.js";
-import { seedCompletion, trainingReminders } from "../src/services/training.js";
+import { ensureCourses, seedCompletion, trainingReminders } from "../src/services/training.js";
 
 let app: FastifyInstance;
 let ctx: Ctx;
@@ -115,7 +115,7 @@ describe("check-in gate and learning", () => {
     expect(pass.certificate.number).toMatch(/^TR-\d{4}-\d{5}$/);
     const a = ctx.db.get<{ completed_at: string; expires_at: string; attempts: number }>("SELECT * FROM training_assignments WHERE employee_id = ? AND course_id = 'crs_haccp-basic'", empId("Noah"))!;
     expect(a.attempts).toBeGreaterThanOrEqual(2);
-    expect(Date.parse(a.expires_at) - Date.parse(a.completed_at)).toBeGreaterThan(360 * 86_400_000);
+    expect(Math.round((Date.parse(a.expires_at) - Date.parse(a.completed_at)) / 86_400_000 / 30)).toBe(6);
 
     ok(await call("POST", "/api/timeclock", tokens.noah, { action: "in" }));
   });
@@ -139,8 +139,8 @@ describe("check-in gate and learning", () => {
     expect(signed.passed).toBe(true);
     const cert = ctx.db.get<{ signature: string; expires_at: string; issued_at: string }>("SELECT * FROM training_certificates WHERE id = ?", signed.certificate.id)!;
     expect(cert.signature).toBe(SIG);
-    // § 43 (4) IfSG: every two years
-    expect(new Date(cert.expires_at).getUTCFullYear() - new Date(cert.issued_at).getUTCFullYear()).toBe(2);
+    // refreshed every six months (the law requires at least every two years)
+    expect(Math.round((Date.parse(cert.expires_at) - Date.parse(cert.issued_at)) / 86_400_000 / 30)).toBe(6);
     expect((await call("POST", "/api/training/courses/crs_ifsg-certificate/quiz", tokens.mia, { answers: {} })).status).toBe(400);
   });
 
@@ -225,5 +225,17 @@ describe("reminders, custom courses and countries", () => {
     const o = ok(await call<any>("GET", "/api/training/overview?lang=ka", tokens.manager));
     expect(o.courses.some((c: any) => c.key === "ifsg-43")).toBe(false);
     expect(o.courses.find((c: any) => c.key === "haccp-basic").title).toContain("HACCP");
+  });
+});
+
+describe("six-month refreshers", () => {
+  it("moves existing databases from 12/24 months to six months", () => {
+    const old = createContext({ ...loadConfig({}), dbFile: ":memory:" }, new Db(":memory:"));
+    old.db.run("INSERT INTO training_courses (id, key, builtin, kind, validity_months) VALUES ('crs_haccp-basic', 'haccp-basic', 1, 'haccp', 12), ('crs_ifsg-43', 'ifsg-43', 1, 'ifsg', 24), ('crs_x', 'own', 0, 'custom', 12)");
+    ensureCourses(old);
+    const v = (id: string) => old.db.get<{ validity_months: number }>("SELECT validity_months FROM training_courses WHERE id = ?", id)!.validity_months;
+    expect(v("crs_haccp-basic")).toBe(6);
+    expect(v("crs_ifsg-43")).toBe(6);
+    expect(v("crs_x")).toBe(12);
   });
 });

@@ -74,7 +74,7 @@ function Overview() {
     <>
       <section className="grid cols-4">
         <Quota label={t("HACCP basic training")} q={data.kpis.haccp} hint={t("Goal: 100 %")} />
-        {data.country === "DE" && <Quota label={t("§ 43 IfSG (certificate + instruction)")} q={data.kpis.ifsg} hint={t("every 2 years")} />}
+        {data.country === "DE" && <Quota label={t("§ 43 IfSG (certificate + instruction)")} q={data.kpis.ifsg} hint={t("Refresh every {n} months", { n: data.courses.find((c: any) => c.key === "ifsg-43")?.validityMonths ?? 6 })} />}
         <Kpi label={t("All mandatory training")} value={`${data.kpis.overall} %`} hint={t("{n} employees", { n: data.kpis.employees })} />
         <Kpi label={t("Blocked at check-in")} value={<span style={{ color: data.kpis.blocked ? "var(--danger)" : undefined }}>🔒 {data.kpis.blocked}</span>} hint={t("{n} flagged", { n: data.kpis.flagged })} />
         <Kpi label={t("Overdue")} value={data.kpis.overdue} hint={t("{n} expired", { n: data.kpis.expired })} />
