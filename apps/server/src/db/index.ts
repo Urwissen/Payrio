@@ -1,0 +1,160 @@
+import { readFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { Database, type SQLQueryBindings } from "bun:sqlite";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** Columns stored as INTEGER 0/1 that the API exposes as booleans. */
+const BOOLEAN_COLUMNS = new Set([
+  "active", "track_stock", "serial_tracking", "open_price", "available_online", "sold_out", "has_display",
+  "training_mode", "reservable", "is_default", "requires_manager", "marketing_opt_in", "visible_pos",
+  "visible_online", "published", "rush", "training", "certified", "available",
+]);
+
+export type Row = Record<string, unknown>;
+
+/**
+ * Thin wrapper around bun:sqlite (Bun's built-in SQLite driver). Converts between API objects and table rows:
+ *  - `foo_json` columns are exposed as `foo` (parsed JSON)
+ *  - boolean columns are exposed as true/false
+ */
+export class Db {
+  readonly raw: Database;
+  private columnCache = new Map<string, Set<string>>();
+
+  constructor(file = ":memory:") {
+    if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
+    this.raw = new Database(file, { create: true });
+    this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    this.raw.exec(readFileSync(join(here, "schema.sql"), "utf8"));
+  }
+
+  static id(): string {
+    return randomUUID();
+  }
+
+  columns(table: string): Set<string> {
+    let cols = this.columnCache.get(table);
+    if (!cols) {
+      const info = this.raw.prepare(`PRAGMA table_info(${quoteIdent(table)})`).all() as { name: string }[];
+      if (!info.length) throw new Error(`Unknown table ${table}`);
+      cols = new Set(info.map((c) => c.name));
+      this.columnCache.set(table, cols);
+    }
+    return cols;
+  }
+
+  all<T = Row>(sql: string, ...params: unknown[]): T[] {
+    return (this.raw.prepare(sql).all(...(params.map(toSql) as SQLQueryBindings[])) as Row[]).map(fromRow) as T[];
+  }
+
+  get<T = Row>(sql: string, ...params: unknown[]): T | undefined {
+    const row = this.raw.prepare(sql).get(...(params.map(toSql) as SQLQueryBindings[])) as Row | null;
+    return row ? (fromRow(row) as T) : undefined;
+  }
+
+  run(sql: string, ...params: unknown[]) {
+    return this.raw.prepare(sql).run(...(params.map(toSql) as SQLQueryBindings[]));
+  }
+
+  /** Runs fn inside a transaction (nested calls use savepoints). */
+  private depth = 0;
+  tx<T>(fn: () => T): T {
+    const sp = `sp${this.depth}`;
+    this.raw.exec(this.depth === 0 ? "BEGIN IMMEDIATE" : `SAVEPOINT ${sp}`);
+    this.depth++;
+    try {
+      const result = fn();
+      this.depth--;
+      this.raw.exec(this.depth === 0 ? "COMMIT" : `RELEASE ${sp}`);
+      return result;
+    } catch (e) {
+      this.depth--;
+      this.raw.exec(this.depth === 0 ? "ROLLBACK" : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
+      throw e;
+    }
+  }
+
+  /** Converts an API object into column values for a table, dropping unknown keys. */
+  toColumns(table: string, data: Row): Row {
+    const cols = this.columns(table);
+    const out: Row = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (v === undefined) continue;
+      if (cols.has(`${k}_json`)) out[`${k}_json`] = v === null ? null : JSON.stringify(v);
+      else if (cols.has(k)) out[k] = v;
+    }
+    return out;
+  }
+
+  insert<T = Row>(table: string, data: Row): T {
+    const row = this.toColumns(table, { id: Db.id(), ...data });
+    const keys = Object.keys(row);
+    this.run(
+      `INSERT INTO ${quoteIdent(table)} (${keys.map(quoteIdent).join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,
+      ...keys.map((k) => row[k]),
+    );
+    return this.get<T>(`SELECT * FROM ${quoteIdent(table)} WHERE rowid = last_insert_rowid()`)!;
+  }
+
+  update<T = Row>(table: string, id: string, data: Row): T | undefined {
+    const row = this.toColumns(table, data);
+    delete row.id;
+    const keys = Object.keys(row);
+    if (keys.length) {
+      this.run(`UPDATE ${quoteIdent(table)} SET ${keys.map((k) => `${quoteIdent(k)} = ?`).join(", ")} WHERE id = ?`, ...keys.map((k) => row[k]), id);
+    }
+    return this.get<T>(`SELECT * FROM ${quoteIdent(table)} WHERE id = ?`, id);
+  }
+
+  byId<T = Row>(table: string, id: string): T | undefined {
+    return this.get<T>(`SELECT * FROM ${quoteIdent(table)} WHERE id = ?`, id);
+  }
+
+  /** Atomically increments a named counter and returns the new value. */
+  nextNumber(name: string): number {
+    this.run("INSERT INTO counters (name, value) VALUES (?, 1) ON CONFLICT(name) DO UPDATE SET value = value + 1", name);
+    return (this.get<{ value: number }>("SELECT value FROM counters WHERE name = ?", name))!.value;
+  }
+
+  getSetting<T>(key: string, fallback: T): T {
+    const row = this.raw.prepare("SELECT value_json FROM settings WHERE key = ?").get(key) as { value_json: string } | null;
+    return row ? (JSON.parse(row.value_json) as T) : fallback;
+  }
+
+  setSetting(key: string, value: unknown) {
+    this.run("INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json", key, JSON.stringify(value));
+  }
+
+  close() {
+    this.raw.close();
+  }
+}
+
+export function quoteIdent(name: string): string {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(name)) throw new Error(`Invalid identifier ${name}`);
+  return `"${name}"`;
+}
+
+function toSql(v: unknown): unknown {
+  if (typeof v === "boolean") return v ? 1 : 0;
+  if (v === undefined) return null;
+  if (v !== null && typeof v === "object" && !(v instanceof Uint8Array)) return JSON.stringify(v);
+  return v;
+}
+
+function fromRow(row: Row): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (k.endsWith("_json")) out[k.slice(0, -5)] = typeof v === "string" ? JSON.parse(v) : v;
+    else if (BOOLEAN_COLUMNS.has(k) && typeof v === "number") out[k] = v === 1;
+    else out[k] = v;
+  }
+  return out;
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
