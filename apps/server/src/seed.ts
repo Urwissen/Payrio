@@ -5,6 +5,7 @@ import { Row } from "./db/index.js";
 import { SoftwareTse } from "./fiscal/software-tse.js";
 import { moveStock } from "./services/inventory.js";
 import { generateWeek, publishWeek } from "./services/staff.js";
+import { recordExternal, seedCompletion, syncAssignments } from "./services/training.js";
 import { weekStart } from "@payrio/core";
 
 /**
@@ -186,6 +187,7 @@ export function seed(ctx: Ctx) {
     seedOperations(ctx, { bistro: bistro.id, store: store.id, roles, foodSupplier: foodSupplier.id, beef, bun, potato, burger, fries, mains, starters });
     seedBusiness(ctx, { bistro: bistro.id, beer, softDrinks, foodSupplier: foodSupplier.id, barStation: bar.id });
     seedControl(ctx, bistro.id);
+    seedTraining(ctx);
   });
   // a published shift plan for the current week, generated from the forecast
   const bistroId = db.get<{ id: string }>("SELECT id FROM locations WHERE name = 'Payrio Bistro'")!.id;
@@ -366,4 +368,36 @@ function seedControl(ctx: Ctx, bistro: string) {
   });
   db.insert("purchase_order_lines", { purchase_order_id: po.id, product_id: gin, quantity: 6, unit_cost: 1890 });
   db.insert("purchase_order_lines", { purchase_order_id: po.id, product_id: cream, quantity: 12, unit_cost: 349 });
+}
+
+/**
+ * Demo training records: most of the team has valid HACCP, IfSG and area rules; Mia is new
+ * (courses due), Noah's HACCP certificate has expired and Paul's onboarding is overdue, so both
+ * are blocked at check-in; Elif's IfSG instruction runs out soon.
+ */
+function seedTraining(ctx: Ctx) {
+  const { db } = ctx;
+  const id = (first: string) => db.get<{ id: string }>("SELECT id FROM employees WHERE first_name = ?", first)!.id;
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const owner = id("Alex");
+  syncAssignments(ctx);
+  const team: [string, number][] = [["Alex", 200], ["Maria", 150], ["Sam", 120], ["Kim", 90], ["Chris", 60], ["Nino", 75], ["Lena", 110], ["Lea", 40], ["Jonas", 210], ["Ayla", 30], ["Elif", 95]];
+  for (const [first, days] of team) {
+    const e = id(first);
+    const keys = db.all<{ key: string }>("SELECT c.key FROM training_assignments a JOIN training_courses c ON c.id = a.course_id WHERE a.employee_id = ?", e).map((r) => r.key);
+    for (const key of keys) {
+      if (key === "ifsg-certificate") recordExternal(ctx, owner, { employeeId: e, courseId: "crs_ifsg-certificate", issuedAt: ago(days + 400), issuer: "Gesundheitsamt Berlin-Mitte", note: "Bescheinigung liegt im Personalordner" });
+      else if (key === "ifsg-43") seedCompletion(ctx, e, key, first === "Elif" ? ago(710) : ago(days), 100);
+      else if (key.startsWith("app-") && days < 60) continue;
+      else seedCompletion(ctx, e, key, ago(days + (key.length % 7)), key === "haccp-basic" ? 90 : 100);
+    }
+  }
+  // Noah: HACCP from 13 months ago has expired; Paul: started, never finished, overdue
+  const noah = id("Noah");
+  recordExternal(ctx, owner, { employeeId: noah, courseId: "crs_ifsg-certificate", issuedAt: ago(500), issuer: "Gesundheitsamt Berlin-Mitte" });
+  seedCompletion(ctx, noah, "haccp-basic", ago(395), 80);
+  seedCompletion(ctx, noah, "ifsg-43", ago(395));
+  const paul = id("Paul");
+  db.run("UPDATE training_assignments SET due_at = ?, started_at = ?, progress_json = '[\"what\",\"hygiene\"]' WHERE employee_id = ? AND course_id = 'crs_haccp-basic'", ago(5), ago(9), paul);
+  db.run("UPDATE training_assignments SET due_at = ? WHERE employee_id = ? AND course_id IN ('crs_ifsg-certificate', 'crs_rules-general')", ago(2), paul);
 }

@@ -9,6 +9,8 @@ import * as food from "../services/foodcost.js";
 import * as reorder from "../services/reorder.js";
 import * as staff from "../services/staff.js";
 import * as quality from "../services/quality.js";
+import { myTraining } from "../services/training.js";
+import { requestLang } from "../i18n.js";
 import { menuEngineering } from "../services/reports.js";
 import { body, param, query, range, user } from "./util.js";
 
@@ -190,7 +192,11 @@ export function registerOperationsRoutes(app: FastifyInstance, ctx: Ctx) {
     if (employeeId && employeeId !== u.sub && !u.perms.includes("timeclock.manage")) throw badRequest("You can only change your own entries");
     return employeeId ?? u.sub;
   };
-  app.get("/api/me/overview", async (req) => ({ ...staff.myOverview(ctx, user(req).sub, user(req).loc), tasks: quality.myTasks(ctx, user(req).sub, user(req).loc) }));
+  app.get("/api/me/overview", async (req) => ({
+    ...staff.myOverview(ctx, user(req).sub, user(req).loc),
+    tasks: quality.myTasks(ctx, user(req).sub, user(req).loc),
+    training: myTraining(ctx, user(req).sub, requestLang(ctx, req)).summary,
+  }));
   app.get("/api/me/tasks", async (req) => quality.myTasks(ctx, user(req).sub, user(req).loc));
   app.get("/api/me/team", async (req) => {
     const u = user(req);

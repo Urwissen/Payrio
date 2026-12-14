@@ -12,6 +12,7 @@ const BOOLEAN_COLUMNS = new Set([
   "training_mode", "reservable", "is_default", "requires_manager", "marketing_opt_in", "visible_pos",
   "visible_online", "published", "rush", "training", "certified", "available", "blocking",
   "is_deposit", "track_lots", "age_verified", "blind", "checked", "booked",
+  "builtin", "mandatory", "requires_signature", "passed",
 ]);
 
 /** Columns added after the first release: [table, column, definition]. */
@@ -92,6 +93,7 @@ export class Db {
     this.raw.exec(readFileSync(join(here, "schema-planning.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-business.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-control.sql"), "utf8"));
+    this.raw.exec(readFileSync(join(here, "schema-training.sql"), "utf8"));
     this.migrate();
   }
 

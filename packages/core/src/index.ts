@@ -26,3 +26,5 @@ export * from "./bar.js";
 export * from "./i18n.js";
 export * from "./workspaces.js";
 export * from "./losscontrol.js";
+export * from "./training.js";
+export * from "./training-content.js";

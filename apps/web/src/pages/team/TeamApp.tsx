@@ -9,8 +9,9 @@ import { LanguagePicker } from "../../components/LanguagePicker";
 import { useSession } from "../../session";
 import { ChecklistSheet, shrinkImage } from "./Checklist";
 import { HygienePrompt } from "./Hygiene";
+import { MyTraining } from "../training/Learn";
 
-type Tab = "today" | "shifts" | "tasks" | "requests" | "team";
+type Tab = "today" | "shifts" | "tasks" | "learn" | "requests" | "team";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const weekday = (iso: string) => weekdayShort(iso);
@@ -78,7 +79,7 @@ function TeamHome() {
   const [tab, setTab] = useState<Tab>("today");
   const { data, reload } = useApi<any>("/api/me/overview");
   useRealtime((e) => {
-    if (e.type === "schedule.updated" || e.type === "task.due") void reload();
+    if (e.type === "schedule.updated" || e.type === "task.due" || (e.type === "training.due" && e.employeeId === employee?.id)) void reload();
   });
   const tasks: any[] = (data?.tasks ?? []).filter((x: any) => x.run_on !== "interval");
   const incoming = (data?.swaps ?? []).filter((w: any) => w.from_employee_id !== employee?.id && w.status === "offered").length + (data?.openShifts?.length ?? 0);
@@ -100,7 +101,8 @@ function TeamHome() {
       </div>
       {!data ? <p className="muted">{t("Loading…")}</p> : (
         <>
-          {tab === "today" && <TodayTab data={data} reload={reload} openTasks={() => setTab("tasks")} />}
+          {tab === "today" && <TodayTab data={data} reload={reload} openTasks={() => setTab("tasks")} openLearn={() => setTab("learn")} />}
+          {tab === "learn" && <MyTraining embedded />}
           {tab === "shifts" && <ShiftsTab data={data} reload={reload} />}
           {tab === "tasks" && <TasksTab tasks={tasks} reload={reload} />}
           {tab === "requests" && <RequestsTab data={data} reload={reload} />}
@@ -112,6 +114,7 @@ function TeamHome() {
           ["today", "🏠", "Today", 0],
           ["shifts", "📅", "Shifts", incoming],
           ["tasks", "✅", "Tasks", tasks.length],
+          ["learn", "🎓", "Learn", data?.training?.open ?? 0],
           ["requests", "🌴", "Requests", 0],
           ...(manager ? [["team", "👥", "Team", 0]] : []),
         ] as [Tab, string, string, number][]).map(([key, ico, label, badge]) => (
@@ -130,13 +133,14 @@ function TeamHome() {
 // Today: check-in, break, check-out, next shift, quick actions
 // ---------------------------------------------------------------------------
 
-function TodayTab({ data, reload, openTasks }: { data: any; reload: () => void; openTasks: () => void }) {
+function TodayTab({ data, reload, openTasks, openLearn }: { data: any; reload: () => void; openTasks: () => void; openLearn: () => void }) {
   const { notify, fail } = useToast();
   const nav = useNavigate();
   const [sheet, setSheet] = useState<{ runId: string; then?: "out" } | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
   const [waste, setWaste] = useState(false);
   const [tips, setTips] = useState("");
+  const [blocked, setBlocked] = useState<{ courseId: string; title: string; state: string }[] | null>(null);
   const entry = data.entry;
   const onBreak = entry?.breaks?.some((b: any) => !b.end);
   const next = data.nextShift;
@@ -146,6 +150,7 @@ function TodayTab({ data, reload, openTasks }: { data: any; reload: () => void; 
       const r = await api.post<any>("/api/timeclock", { action, declaredTips: action === "out" && tips ? Math.round(Number(tips.replace(",", ".")) * 100) : undefined });
       if (action === "in") {
         notify(t("Checked in. Have a good shift!"));
+        if (r.training?.length) notify(t("Training due: {list}", { list: r.training.map((x: any) => x.title).join(", ") }));
         if (r.checklists?.length) {
           setSheet({ runId: r.checklists[0] });
           setQueue(r.checklists.slice(1));
@@ -155,7 +160,9 @@ function TodayTab({ data, reload, openTasks }: { data: any; reload: () => void; 
       reload();
     } catch (e) {
       const list = e instanceof ApiError ? (e.details as { checklists?: { runId: string }[] } | undefined)?.checklists : undefined;
-      if (list?.length) setSheet({ runId: list[0].runId, then: "out" });
+      const training = e instanceof ApiError ? (e.details as { training?: { courseId: string; title: string; state: string }[] } | undefined)?.training : undefined;
+      if (training?.length) setBlocked(training);
+      else if (list?.length) setSheet({ runId: list[0].runId, then: "out" });
       else fail(e);
     }
   };
@@ -196,6 +203,12 @@ function TodayTab({ data, reload, openTasks }: { data: any; reload: () => void; 
           </>
         )}
       </div>
+      {data.training?.open > 0 && (
+        <div className={`team-card ${data.training.blocked ? "learn-alert" : ""}`} onClick={openLearn} style={{ cursor: "pointer" }}>
+          <h2>🎓 {t("{n} trainings open", { n: data.training.open })}</h2>
+          <div className="small">{data.training.blocked ? t("Check-in is blocked until your mandatory training is done.") : t("Please complete them by the due date.")}</div>
+        </div>
+      )}
       {tasks.length > 0 && (
         <div className="team-card" onClick={openTasks} style={{ cursor: "pointer" }}>
           <h2>✅ {t("{n} open checklists", { n: tasks.length })}</h2>
@@ -226,6 +239,16 @@ function TodayTab({ data, reload, openTasks }: { data: any; reload: () => void; 
         />
       )}
       {waste && <WasteDialog onClose={() => setWaste(false)} />}
+      {blocked && (
+        <Modal title={`🔒 ${t("Training required")}`} onClose={() => setBlocked(null)}>
+          <p>{t("Before you can check in, please complete this mandatory training. It only takes a few minutes. If you cannot do it now, ask your manager.")}</p>
+          <div className="stack">
+            {blocked.map((b) => (
+              <button key={b.courseId} className="btn primary big-action" onClick={() => nav(`/learn/${b.courseId}`)}>▶ {b.title}</button>
+            ))}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

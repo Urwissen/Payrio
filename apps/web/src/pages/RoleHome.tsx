@@ -57,6 +57,15 @@ export function RoleHome() {
             </span>
           </span>
         </Link>
+        {me?.training?.open > 0 && (
+          <Link to="/learn" className="status-card">
+            <span className="ico" aria-hidden>{me.training.blocked ? "🔒" : "🎓"}</span>
+            <span>
+              <strong>{t("{n} trainings open", { n: me.training.open })}</strong>
+              <span className="muted small">{me.training.blocked ? t("Check-in is blocked until your mandatory training is done.") : t("Please complete them by the due date.")}</span>
+            </span>
+          </Link>
+        )}
         {openTasks > 0 && (
           <Link to="/team" className="status-card warn">
             <span className="ico" aria-hidden>☑️</span>
