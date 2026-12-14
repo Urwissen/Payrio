@@ -118,12 +118,31 @@ Deposits are booked as "not taxable" (VAT id 5) and the VAT is charged on the fi
 
 - **Payroll** (`payroll`): DATEV consultant and client number, region and the wage type numbers for hours, Sunday, holiday and night premiums. Employees need a personnel number. Check the wage types and the LODAS file with your tax adviser or payroll office before the first import.
 
+## WhatsApp, Telegram, phone and website chat
+
+All conversations land in **Overview → Inbox**. Under **Inbox → Channels & test** you see the webhook URLs to enter at each provider, can create link codes and can simulate inbound messages before any keys are set. Set `PAYRIO_PUBLIC_URL` to the public https address of the server: webhook URLs, booking links and supplier confirmation links are built from it.
+
+- **WhatsApp** (`whatsapp`, Meta WhatsApp Business Cloud API): phone number id, permanent access token, app secret (checks `X-Hub-Signature-256`), verify token and API version. Webhook: `/api/webhooks/whatsapp` (subscribe to `messages`). Outside the 24-hour customer service window WhatsApp only delivers approved templates: create a template for purchase orders with the parameters *order number, company, confirmation link* and enter its name as `orderTemplate`; `notifyTemplate` (one text parameter) is used for team messages.
+- **Telegram** (`telegram`): bot token from @BotFather, bot user name and a webhook secret. "Set webhook" in the channel card registers `/api/webhooks/telegram`; Telegram sends the secret in `X-Telegram-Bot-Api-Secret-Token`. Bots cannot write first: suppliers and employees open the link (`t.me/<bot>?start=<code>`) or send `LINK <code>` once, which links their chat.
+- **Phone** (`voice`, Twilio): account SID, auth token, phone number, voice, greeting, optional transfer number. In Twilio set the number's voice webhook to `/api/webhooks/twilio/voice` and the SMS webhook to `/api/webhooks/twilio/sms` (both POST). Requests are checked with `X-Twilio-Signature`, which only matches if `PAYRIO_PUBLIC_URL` is exactly the URL entered in Twilio. Speech recognition for Georgian (ka-GE) is less accurate than German and English; callers can always ask for a person, the call is then transferred.
+- **Website chat**: `/chat/<location-id>` as a page, or the floating button on any website: `<script src="https://<payrio>/widget.js" data-location="<location-id>"></script>`.
+- **Inbound e-mail**: forward supplier replies to `/api/webhooks/email/<inboundEmailKey>` (JSON `{from, subject, text}`, e.g. from a mail-to-webhook service).
+
+**Channels** (`channels`) controls the behaviour:
+
+- **Reservation agent**: Claude answers guests on all channels, checks free tables against capacity and the forecast (keeps `walkInHoldPercent` free for walk-ins, groups above `maxAgentPartySize` go to the team), books, moves and cancels only the guest's own reservations and replies in German, English or Georgian. Without an Anthropic key guests get the booking link and the conversation is marked for the team. A staff reply in the inbox pauses the agent for that conversation until "Let the AI reply" is pressed.
+- **Supplier orders**: a purchase order is sent through the supplier's preferred channel (`order_channel`, else the first configured of `supplierChannels`) with a confirmation link `/po/<token>`. The supplier confirms there or simply replies; "OK"/"passt" is a confirmation, everything else is read by Claude into confirmed quantities, unavailable items, alternatives and delivery date. Changes are written to the order and the team is notified.
+- **Team notifications**: employees choose WhatsApp or Telegram (`notify_channel`); new reservations, supplier changes and conversations that need attention are sent to everyone with the matching permission. Employees can send `STOP` / `START`.
+
+Without keys nothing leaves the server: messages are stored as "logged" and shown in the inbox.
+
 ## Claude (AI)
 
 `anthropic`: an Anthropic API key. Used for:
 
 - **Invoice and delivery note import** (Inventory): a PDF or photo is read into supplier, document number and lines; lines are matched to products by supplier SKU, GTIN, SKU and name; the goods receipt is booked after review.
 - **Questions about reports** (Reports → "Ask about your figures"): the figures of the selected period are sent with the question.
+- **Reservation agent and supplier replies** on WhatsApp, Telegram, phone and website chat (see above).
 
 The model is `claude-opus-5-5`. Requests that are declined by the model's safety system fall back to another model automatically (server-side fallback).
 

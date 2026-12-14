@@ -1,9 +1,8 @@
 import { addDays, forecastRange, forecastReorder } from "@payrio/core";
 import type { Ctx } from "../context.js";
 import { notFound } from "../errors.js";
-import { formatMoney } from "@payrio/core";
 import { createPurchaseOrder, getPurchaseOrder, setPurchaseOrderStatus, stockLevels } from "./inventory.js";
-import { queueMessage } from "./messaging.js";
+import { queuePurchaseOrder } from "./supplier-orders.js";
 
 /**
  * Automatic reordering: forecast consumption per stock item from the same weekdays of the
@@ -124,39 +123,16 @@ export function runReorder(ctx: Ctx, locationId: string, opts: { send?: boolean;
   return created;
 }
 
-/** Marks a draft purchase order as ordered and e-mails it to the supplier (if an address is known). */
+/**
+ * Marks a draft purchase order as ordered and sends it to the supplier on the supplier's channel
+ * (WhatsApp, Telegram or e-mail, see services/supplier-orders.ts). Delivery happens in the
+ * background job, so the call does not wait for the provider.
+ */
 export function sendPurchaseOrder(ctx: Ctx, id: string) {
-  const po = getPurchaseOrder(ctx, id) as unknown as { status: string; number: string; supplier_id: string; location_name: string; lines: { name: string; quantity: number; unit_cost: number; supplier_sku?: string | null; product_id: string }[]; total: number };
-  if (po.status === "draft") setPurchaseOrderStatus(ctx, id, "ordered");
-  const supplier = ctx.db.byId<{ name: string; email: string | null; customer_number: string | null }>("suppliers", po.supplier_id);
-  if (!supplier) throw notFound("supplier");
-  if (!supplier.email) return { emailed: false };
-  const company = ctx.db.getSetting<{ name?: string }>("company", {});
-  const loc = po.location_name;
-  const rows = po.lines.map((l) => {
-    const sku = ctx.db.get<{ supplier_sku: string | null }>("SELECT supplier_sku FROM supplier_products WHERE supplier_id = ? AND product_id = ?", po.supplier_id, l.product_id)?.supplier_sku;
-    return `${String(l.quantity).padStart(6)} × ${l.name}${sku ? ` (Art.-Nr. ${sku})` : ""}`;
-  });
-  queueMessage(ctx, {
-    channel: "email",
-    recipient: supplier.email,
-    subject: `Bestellung ${po.number} – ${company.name ?? "Payrio"}`,
-    body: [
-      `Guten Tag,`,
-      ``,
-      `bitte liefern Sie folgende Artikel an ${loc}${supplier.customer_number ? ` (Kundennummer ${supplier.customer_number})` : ""}:`,
-      ``,
-      ...rows,
-      ``,
-      `Bestellwert (netto, Richtwert): ${formatMoney(po.total)}`,
-      ``,
-      `Vielen Dank!`,
-      company.name ?? "",
-    ].join("\n"),
-    purpose: "purchase_order",
-    referenceId: id,
-  });
-  return { emailed: true };
+  const po = getPurchaseOrder(ctx, id) as unknown as { supplier_id: string };
+  if (!ctx.db.byId("suppliers", po.supplier_id)) throw notFound("supplier");
+  const { channel } = queuePurchaseOrder(ctx, id);
+  return { emailed: channel === "email", channel };
 }
 
 /** Background job: daily automatic reorder at the configured time. */

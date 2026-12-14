@@ -5,6 +5,7 @@ import { Field, Modal, MoneyInput, StatusBadge, useToast } from "../../component
 import { useApi } from "../../hooks";
 import { dateTime, money } from "../../format";
 import { t } from "../../i18n";
+import { SendToSupplier, SupplierConfirmation } from "../channels/SupplierChat";
 
 function LocationSelect({ value, onChange, all }: { value: string; onChange: (v: string) => void; all?: boolean }) {
   const { data } = useApi<any[]>("/api/locations");
@@ -171,9 +172,11 @@ function PurchaseOrderDialog({ id, onClose }: { id: string; onClose: () => void 
         <span className="muted">{po.location_name}</span>
         <div className="spacer" style={{ flex: 1 }} />
         {po.status === "draft" && <button className="btn primary" onClick={() => act("send")}>{t("Mark as ordered")}</button>}
+        <SendToSupplier id={id} status={po.status} onSent={reload} />
         {!["received", "cancelled"].includes(po.status) && <button className="btn danger" onClick={() => act("cancel")}>{t("Cancel")}</button>}
         <button className="btn" onClick={() => window.print()}>🖨</button>
       </div>
+      <SupplierConfirmation id={id} lines={po.lines} />
       <table className="data">
         <thead><tr><th>{t("Product")}</th><th className="right">{t("Ordered")}</th><th className="right">{t("Received")}</th><th className="right">{t("Unit cost")}</th>{receivable && <th>{t("Receive now")}</th>}</tr></thead>
         <tbody>
@@ -329,6 +332,10 @@ export function Suppliers() {
         { key: "contact_name", label: t("Contact"), list: true },
         { key: "email", label: t("E-mail"), list: true },
         { key: "phone", label: t("Phone"), list: true },
+        { key: "whatsapp", label: t("WhatsApp number") },
+        { key: "telegram_chat_id", label: t("Telegram chat ID (or connect in the inbox)") },
+        { key: "order_channel", label: t("Send orders via"), type: "select", options: [{ value: "whatsapp", label: "WhatsApp" }, { value: "telegram", label: "Telegram" }, { value: "email", label: t("E-mail") }] },
+        { key: "language", label: t("Language of orders"), type: "select", options: [{ value: "de", label: "Deutsch" }, { value: "en", label: "English" }, { value: "ka", label: "ქართული" }] },
         { key: "customer_number", label: t("Our customer number") },
         { key: "street", label: t("Street") },
         { key: "zip", label: t("ZIP") },

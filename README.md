@@ -93,6 +93,7 @@ Guest pages (no login), with ids from the back office:
 - **Online ordering** for pickup and delivery with order status for the guest, optional online payment and kitchen pacing (maximum orders per time slot).
 - **Split Pay at the table**: guests pay the whole bill, their own items, an equal share or a custom amount, with tip, by card, wallet or crypto. Several guests can pay one bill in parallel.
 - **Delivery platforms**: Wolt, Glovo, Bolt Food, Uber Eats and Lieferando orders arrive in a POS inbox and in the kitchen, with accept and reject, preparation time, menu sync, sold-out sync and "ready" status back to the platform.
+- **WhatsApp, Telegram, phone and website chat**: an AI reservation agent books, moves and cancels tables for guests (DE/EN/KA) against capacity and forecast, purchase orders go to suppliers by WhatsApp, Telegram or e-mail with a confirmation page and their replies are read back into the order, the team gets notifications, everything in one inbox.
 - **Reserve with Google** booking server, reservation reminders by e-mail or SMS.
 - **Checklists** for opening, closing and HACCP with schedules and proof (measured value, initials, photo).
 - **Bar tabs** with card pre-authorisation: open a tab with a limit, the card is reserved on the terminal (ZVT, SumUp, Stripe Terminal), the POS warns near the limit and the final amount is captured on close, unused reservations are released.

@@ -17,6 +17,7 @@ import { registerWebhookRoutes } from "./routes/webhooks.js";
 import { registerPlanningRoutes } from "./routes/planning.js";
 import { registerBusinessRoutes } from "./routes/business.js";
 import { registerOperationsRoutes } from "./routes/operations.js";
+import { registerChannelRoutes } from "./routes/channels.js";
 import { registerListeners } from "./listeners.js";
 
 declare module "fastify" {
@@ -40,6 +41,11 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}): Promi
       (e as { statusCode?: number }).statusCode = 400;
       done(e as Error, undefined);
     }
+  });
+  // Form posts (Twilio voice/SMS webhooks, inbound e-mail): parsed to an object, raw body kept for signatures
+  app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (req, body, done) => {
+    (req as { rawBody?: string }).rawBody = body as string;
+    done(null, Object.fromEntries(new URLSearchParams(body as string)));
   });
   registerListeners(ctx);
 
@@ -89,6 +95,7 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}): Promi
   registerPlanningRoutes(app, ctx);
   registerBusinessRoutes(app, ctx);
   registerOperationsRoutes(app, ctx);
+  registerChannelRoutes(app, ctx);
 
   // Realtime updates for POS, kitchen displays and floor plans
   app.get("/ws", { websocket: true, config: { public: true } }, (socket, req) => {

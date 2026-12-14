@@ -61,6 +61,7 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
     tiles: [
       { to: "/admin", icon: "📈", label: "Dashboard", hint: "Revenue, guests, top sellers", perms: ["reports.view"] },
       { to: "/admin/assistant", icon: "✨", label: "Assistant", hint: "Ask about your numbers", perms: ["reports.view"] },
+      { to: "/admin/inbox", icon: "💬", label: "Inbox", hint: "WhatsApp, Telegram, phone, website", perms: ["reservations.manage", "purchasing.manage"] },
       { to: "/admin/forecast", icon: "🔮", label: "Forecast & staffing", hint: "Next 14 days", perms: ["reports.view"] },
       { to: "/admin/planner", icon: "🗓️", label: "Staff planner", hint: "Shifts and labour cost", perms: ["timeclock.manage"] },
       { to: "/admin/food-cost", icon: "🥩", label: "Food cost & recipes", perms: ["reports.view"] },
@@ -87,6 +88,7 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
       { to: "/admin/planner", icon: "🗓️", label: "Staff planner", perms: ["timeclock.manage"] },
       { to: "/admin/absences", icon: "🌴", label: "Leave & swaps", hint: "Approve requests", perms: ["timeclock.manage"] },
       { to: "/reservations", icon: "📖", label: "Reservations", perms: ["reservations.manage"] },
+      { to: "/admin/inbox", icon: "💬", label: "Inbox", hint: "WhatsApp, Telegram, phone, website", perms: ["reservations.manage", "purchasing.manage"] },
       CHECKLISTS,
       { to: "/admin/haccp", icon: "🌡️", label: "HACCP log", perms: ["reports.view"] },
       { to: "/admin/reorder", icon: "🔁", label: "Automatic reorder", perms: ["purchasing.manage"] },
@@ -179,6 +181,7 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
     tiles: [
       { to: "/admin/stock", icon: "📦", label: "Stock", hint: "Levels, low stock, movements", perms: ["inventory.manage"] },
       { to: "/admin/purchase-orders", icon: "🚚", label: "Purchase orders", hint: "Order and book goods receipt", perms: ["purchasing.manage"] },
+      { to: "/admin/inbox", icon: "💬", label: "Inbox", hint: "Supplier replies and chats", perms: ["purchasing.manage"] },
       { to: "/admin/reorder", icon: "🔁", label: "Automatic reorder", perms: ["purchasing.manage"] },
       { to: "/admin/stock-counts", icon: "🔢", label: "Stock counts", perms: ["inventory.manage"] },
       { to: "/admin/document-imports", icon: "📄", label: "Invoice & delivery note import", perms: ["purchasing.manage"] },
