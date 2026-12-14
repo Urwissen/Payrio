@@ -6,6 +6,7 @@ import { useApi, useRealtime } from "../hooks";
 import { time, today } from "../format";
 import { t } from "../i18n";
 import { useSession } from "../session";
+import { CHANNEL_ICONS, CHANNEL_NAMES } from "./channels/Inbox";
 
 const STATUSES = ["booked", "confirmed", "arrived", "seated", "completed", "cancelled", "no_show", "waitlist"];
 
@@ -78,7 +79,7 @@ export function Reservations() {
                 <td>{r.party_size}</td>
                 <td>{r.table_ids.map((id: string) => tables.find((x) => x.id === id)?.name).join(" + ") || <span className="error">{t("none")}</span>}</td>
                 <td className="small">{r.notes}</td>
-                <td><StatusBadge status={r.status} /> <span className="badge">{t(r.source)}</span></td>
+                <td><StatusBadge status={r.status} /> <span className="badge">{r.channel ? `${CHANNEL_ICONS[r.channel] ?? ""} ${t(CHANNEL_NAMES[r.channel] ?? r.channel)}` : t(r.source)}</span></td>
                 <td className="nowrap" onClick={(e) => e.stopPropagation()}>
                   {["booked", "confirmed", "arrived"].includes(r.status) && <button className="btn success" onClick={() => seat(r)}>{t("Seat")}</button>}
                   {r.status === "booked" && <button className="btn" onClick={() => api.patch(`/api/reservations/${r.id}`, { status: "confirmed" }).then(reload)}>✓</button>}

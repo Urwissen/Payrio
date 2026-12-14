@@ -150,6 +150,8 @@ export function Employees() {
         { key: "vacation_days_year", label: t("Vacation days per year"), type: "number" },
         { key: "color", label: t("Colour") },
         { key: "language", label: t("Language (empty = default)"), type: "select", options: LANGUAGES.map((l) => ({ value: l, label: LANGUAGE_NAMES[l] })) },
+        { key: "notify_channel", label: t("Team notifications via"), type: "select", options: [{ value: "telegram", label: "Telegram" }, { value: "whatsapp", label: "WhatsApp" }, { value: "sms", label: "SMS" }, { value: "email", label: t("E-mail") }] },
+        { key: "telegram_chat_id", label: t("Telegram chat ID (or connect in the inbox)") },
         { key: "has_pin", label: "PIN", type: "bool", list: true, hideInForm: true },
       ]}
       defaults={{ role_id: "role_server", location_ids: [] }}

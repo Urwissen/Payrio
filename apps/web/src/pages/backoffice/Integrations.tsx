@@ -53,6 +53,39 @@ const INTEGRATIONS: { key: string; title: string; group: string; description: st
     fields: [{ key: "accountSid", label: "Account SID" }, { key: "authToken", label: "Auth token", kind: "secret" }, { key: "from", label: "Sender number" }],
   },
   {
+    key: "whatsapp", title: "WhatsApp Business (Cloud API)", group: "Messaging", description: "Orders to suppliers, reservations by chat and team notifications. Messages outside the 24-hour window need approved templates.",
+    fields: [
+      { key: "phoneNumberId", label: "Phone number ID" }, { key: "accessToken", label: "Access token (system user)", kind: "secret" },
+      { key: "appSecret", label: "App secret (webhook signature)", kind: "secret" }, { key: "verifyToken", label: "Webhook verify token", hint: "/api/webhooks/whatsapp" },
+      { key: "orderTemplate", label: "Template for purchase orders", hint: "{{1}} number, {{2}} company, {{3}} link" }, { key: "notifyTemplate", label: "Template for notifications", hint: "{{1}} text" },
+      { key: "templateLanguage", label: "Template language", kind: "select", options: ["de", "en", "ka"] }, { key: "apiVersion", label: "Graph API version" },
+    ],
+  },
+  {
+    key: "telegram", title: "Telegram bot", group: "Messaging", description: "Create a bot with @BotFather. Suppliers and staff connect with a code from the inbox, guests can book by chat.",
+    fields: [{ key: "botToken", label: "Bot token", kind: "secret" }, { key: "botUsername", label: "Bot username" }, { key: "webhookSecret", label: "Webhook secret", kind: "secret", hint: "/api/webhooks/telegram" }],
+  },
+  {
+    key: "voice", title: "Phone agent (Twilio Voice)", group: "Reservations", description: "Answers calls to your Twilio number with speech recognition and Claude: book, move and cancel tables. Uses the SMS (Twilio) account unless own credentials are set.",
+    fields: [
+      { key: "enabled", label: "Active", kind: "bool" }, { key: "number", label: "Phone number", hint: "/api/webhooks/twilio/voice" },
+      { key: "accountSid", label: "Account SID (optional)" }, { key: "authToken", label: "Auth token (optional)", kind: "secret" },
+      { key: "voice", label: "Voice", hint: "Google.de-DE-Neural2-B, Polly.Vicki-Neural …" }, { key: "transferNumber", label: "Forward to staff (number)" },
+      { key: "greeting", label: "Greeting (empty = automatic)" },
+    ],
+  },
+  {
+    key: "channels", title: "Chat & phone agent", group: "Reservations", description: "AI answers on WhatsApp, Telegram, SMS, phone and the website chat. Plans against table capacity and the forecast.",
+    fields: [
+      { key: "reservationAgent", label: "AI answers reservation requests", kind: "bool" }, { key: "supplierReplies", label: "AI reads supplier replies", kind: "bool" },
+      { key: "notifyTeam", label: "Notify the team", kind: "bool" }, { key: "locationId", label: "Location ID for chats" },
+      { key: "walkInHoldPercent", label: "Seats kept for walk-ins on busy days (%)", kind: "number" }, { key: "maxAgentPartySize", label: "Largest group the AI books", kind: "number" },
+      { key: "supplierChannels", label: "Channel order for supplier orders", kind: "list", hint: "whatsapp, telegram, email" },
+      { key: "inboundEmailKey", label: "Inbound e-mail key", kind: "secret", hint: "/api/webhooks/email/<key>" },
+      { key: "houseInfo", label: "House information for the AI", hint: "Parking, dogs, terrace, cancellation policy …" },
+    ],
+  },
+  {
     key: "anthropic", title: "Claude AI", group: "General", description: "Reads supplier invoices and delivery notes, answers questions about your reports.",
     fields: [{ key: "apiKey", label: "Anthropic API key", kind: "secret" }],
   },
