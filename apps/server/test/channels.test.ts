@@ -169,6 +169,7 @@ describe("purchase orders over WhatsApp", () => {
   });
 
   it("lets the supplier confirm on the order page without login", async () => {
+    mockFetch();
     const token = ctx.db.byId<any>("purchase_orders", poId).supplier_token;
     const view = ok(await call<any>("GET", `/api/public/supplier-orders/${token}`));
     expect(view.lines.length).toBe(1);
@@ -179,6 +180,7 @@ describe("purchase orders over WhatsApp", () => {
   });
 
   it("shows the supplier conversation in the inbox", async () => {
+    mockFetch();
     const list = ok(await call<any[]>("GET", "/api/conversations?purpose=supplier", admin));
     expect(list[0].contact_kind).toBe("supplier");
     const conv = ok(await call<any>("GET", `/api/conversations/${list[0].id}`, admin));
@@ -261,6 +263,7 @@ describe("reservation agent", () => {
   });
 
   it("holds seats for walk-ins and skips times without free tables", async () => {
+    mockFetch();
     const day = berlinDay(3);
     const s1 = await agentSlots(ctx, bistroId, day, 2);
     expect(s1.slots.length).toBeGreaterThan(0);
@@ -300,6 +303,7 @@ describe("reservation agent", () => {
 
 describe("phone agent (Twilio)", () => {
   it("greets, listens and answers until the caller is done", async () => {
+    mockFetch();
     ctx.db.setSetting("integration.voice", { enabled: true, voice: "Google.de-DE-Neural2-B" });
     const form = (p: Record<string, string>) => new URLSearchParams(p).toString();
     const headers = { "content-type": "application/x-www-form-urlencoded" };

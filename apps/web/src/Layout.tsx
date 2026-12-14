@@ -65,7 +65,9 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Inventory",
     items: [
       { to: "/admin/stock", label: "Stock", perm: "inventory.manage" },
+      { to: "/admin/receiving", label: "Goods receiving", anyPerm: ["goods.receive", "purchasing.manage", "inventory.manage"] },
       { to: "/admin/purchase-orders", label: "Purchase orders", perm: "purchasing.manage" },
+      { to: "/admin/supplier-claims", label: "Supplier claims", anyPerm: ["purchasing.manage", "goods.receive"] },
       { to: "/admin/transfers", label: "Transfers", perm: "inventory.manage" },
       { to: "/admin/stock-counts", label: "Stock counts", perm: "inventory.manage" },
       { to: "/admin/suppliers", label: "Suppliers", perm: "purchasing.manage" },
@@ -84,6 +86,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/reorder", label: "Automatic reorder", perm: "purchasing.manage" },
       { to: "/admin/waste", label: "Waste & shrinkage", perm: "inventory.manage" },
       { to: "/admin/count-analysis", label: "Count variance", perm: "inventory.manage" },
+      { to: "/admin/loss-prevention", label: "Loss prevention", anyPerm: ["loss.view", "employees.manage"] },
+      { to: "/admin/checks", label: "Control checks", anyPerm: ["goods.receive", "inventory.manage", "loss.view", "employees.manage"] },
       { to: "/admin/prep-list", label: "Prep list", perm: "reports.view" },
     ],
   },

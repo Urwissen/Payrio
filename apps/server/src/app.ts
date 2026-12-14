@@ -18,6 +18,7 @@ import { registerPlanningRoutes } from "./routes/planning.js";
 import { registerBusinessRoutes } from "./routes/business.js";
 import { registerOperationsRoutes } from "./routes/operations.js";
 import { registerChannelRoutes } from "./routes/channels.js";
+import { registerControlRoutes } from "./routes/control.js";
 import { registerListeners } from "./listeners.js";
 
 declare module "fastify" {
@@ -96,6 +97,7 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}): Promi
   registerBusinessRoutes(app, ctx);
   registerOperationsRoutes(app, ctx);
   registerChannelRoutes(app, ctx);
+  registerControlRoutes(app, ctx);
 
   // Realtime updates for POS, kitchen displays and floor plans
   app.get("/ws", { websocket: true, config: { public: true } }, (socket, req) => {

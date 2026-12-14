@@ -1,4 +1,5 @@
 import { checkMeasurement, localParts, minutesLate, qualityScore, reminderDue } from "@payrio/core";
+import { receivingHaccpRows } from "./receiving.js";
 import type { Ctx } from "../context.js";
 import { badRequest, conflict, HttpError, notFound } from "../errors.js";
 
@@ -201,6 +202,9 @@ export function haccpLog(ctx: Ctx, from: string, to: string, locationId?: string
       });
     }
   }
+  // temperatures and best-before dates checked on goods receipt
+  if (!category || category === "receiving") rows.push(...receivingHaccpRows(ctx, from, to, locationId));
+  rows.sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt)));
   return {
     rows,
     summary: {

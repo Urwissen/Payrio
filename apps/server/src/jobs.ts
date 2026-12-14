@@ -8,6 +8,8 @@ import { expireOnlinePayments } from "./services/online-payments.js";
 import { presetRange, REPORTS, reportRows, toCsv } from "./services/reports.js";
 import { remindAbandonedCarts, runSubscriptions } from "./services/storefront.js";
 import { scheduleTaskRuns, sendReservationReminders } from "./services/gastro.js";
+import { scanLossPatterns } from "./services/losscontrol.js";
+import { generateControlChecks } from "./services/controls.js";
 import { pollIncomingWaybills } from "./services/waybills.js";
 import { snapshotForecasts } from "./services/forecast.js";
 import { hygieneReminders } from "./services/quality.js";
@@ -45,6 +47,8 @@ export const JOBS: Job[] = [
   { name: "campaigns", everyMinutes: 60 * 24, run: (ctx) => runAutomatedCampaigns(ctx) },
   { name: "subscriptions", everyMinutes: 60 * 6, run: (ctx) => runSubscriptions(ctx) },
   { name: "scheduled_reports", everyMinutes: 60, run: (ctx) => sendScheduledReports(ctx) },
+  { name: "loss_patterns", everyMinutes: 60, run: (ctx) => scanLossPatterns(ctx) },
+  { name: "control_checks", everyMinutes: 60, run: (ctx) => generateControlChecks(ctx) },
   { name: "rsge_waybills", everyMinutes: 30, run: (ctx) => pollIncomingWaybills(ctx), enabled: (ctx) => isConfigured(ctx.db, "rsge") },
 ];
 

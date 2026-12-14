@@ -40,7 +40,7 @@ function serverMessages(): Set<string> {
   const keys = new Set<string>();
   for (const f of walk(join(root, "apps/server/src"))) {
     const s = readFileSync(f, "utf8");
-    for (const m of s.matchAll(/(?:HttpError\(\s*\d+\s*,\s*|badRequest\(\s*|conflict\(\s*|notFound\(\s*)("(?:[^"\\]|\\.)*")/g)) keys.add(JSON.parse(m[1]));
+    for (const m of s.matchAll(/(?:HttpError\(\s*\d+\s*,\s*|badRequest\(\s*|conflict\(\s*|notFound\(\s*|forbidden\(\s*)("(?:[^"\\]|\\.)*")/g)) keys.add(JSON.parse(m[1]));
   }
   return keys;
 }

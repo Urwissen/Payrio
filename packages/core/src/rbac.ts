@@ -29,6 +29,10 @@ export const PERMISSIONS = [
   "marketing.manage",
   // read access to everything the tax adviser / bookkeeping needs: invoices, closings, DSFinV-K and payroll exports
   "accounting.export",
+  // goods receiving on phone or tablet: check deliveries, temperatures, claims
+  "goods.receive",
+  // loss prevention: risk scores, alerts, cash counts, control checks and management audits
+  "loss.view",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -46,9 +50,9 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: Permissi
   },
   cashier: { name: "Cashier", permissions: ["pos.sell", "pos.open_drawer", "pos.cash_management", "customers.manage"], profile: "cashier" },
   server: { name: "Server", permissions: ["pos.sell", "pos.transfer_table", "reservations.manage", "customers.manage"], profile: "server" },
-  bartender: { name: "Bartender", permissions: ["pos.sell", "pos.open_drawer", "pos.cash_management"], profile: "bartender" },
-  kitchen: { name: "Kitchen", permissions: ["kitchen.view"], profile: "kitchen" },
-  stock: { name: "Stock & purchasing", permissions: ["inventory.manage", "purchasing.manage", "kitchen.view"], profile: "stock" },
+  bartender: { name: "Bartender", permissions: ["pos.sell", "pos.open_drawer", "pos.cash_management", "goods.receive"], profile: "bartender" },
+  kitchen: { name: "Kitchen", permissions: ["kitchen.view", "goods.receive"], profile: "kitchen" },
+  stock: { name: "Stock & purchasing", permissions: ["inventory.manage", "purchasing.manage", "kitchen.view", "goods.receive"], profile: "stock" },
   accountant: { name: "Accountant", permissions: ["reports.view", "accounting.export"], profile: "accountant" },
 };
 

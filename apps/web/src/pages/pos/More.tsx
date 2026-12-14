@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api, ApiError, clearConflicts, flushQueue, getConflicts, getQueue } from "../../api";
 import { ChecklistSheet } from "../team/Checklist";
 import { WasteDialog } from "../team/TeamApp";
-import { AmountPad, Field, Kpi, Modal, useToast } from "../../components/ui";
+import { AmountPad, Field, Kpi, Modal, ReasonDialog, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
 import { dateTime, money } from "../../format";
 import { t } from "../../i18n";
@@ -22,6 +22,8 @@ export function PosMore() {
   const { data: x, reload: reloadX } = useApi<any>(regId && can("pos.cash_management") ? `/api/registers/${regId}/x-report` : null);
   const [cashDialog, setCashDialog] = useState<null | string>(null);
   const [closing, setClosing] = useState(false);
+  const [noSale, setNoSale] = useState(false);
+  const [blindCount, setBlindCount] = useState(false);
   const queue = getQueue();
   const conflicts = getConflicts();
 
@@ -81,6 +83,7 @@ export function PosMore() {
             <button className="btn" onClick={() => setWaste(true)}>🗑 {t("Log waste")}</button>
             <button className="btn" onClick={() => nav("/team")}>📱 {t("Team app")}</button>
             <button className="btn" onClick={() => nav("/home")}>🏠 {t("Home")}</button>
+            {regId && <button className="btn" onClick={() => setNoSale(true)}>🔓 {t("Open drawer (no sale)")}</button>}
             {regId && <button className="btn" onClick={() => nav("/kiosk")}>🙋 {t("Kiosk mode")}</button>}
             {regId && <button className="btn" onClick={() => window.open(`/display/${regId}`, "payrio-display", "popup")}>🖥 {t("Customer display")}</button>}
             {can("reports.view") && <button className="btn" onClick={() => nav("/admin")}>{t("Back office")}</button>}
@@ -96,7 +99,7 @@ export function PosMore() {
             <Kpi label={t("Sales")} value={money(x.grossSales)} hint={`${x.orderCount} ${t("orders")}`} />
             <Kpi label={t("Refunds")} value={money(x.refunds)} />
             <Kpi label={t("Tips")} value={money(x.tips)} />
-            <Kpi label={t("Expected cash")} value={money(x.expectedCash)} />
+            {x.expectedCash != null ? <Kpi label={t("Expected cash")} value={money(x.expectedCash)} /> : <Kpi label={t("Expected cash")} value="🔒" hint={t("Blind count: count first, the manager sees the difference")} />}
           </div>
           <div className="grid cols-2" style={{ marginTop: "1rem" }}>
             <div className="panel">
@@ -110,6 +113,7 @@ export function PosMore() {
               <div className="row">
                 {["opening", "deposit", "withdrawal", "tip_payout", "transit"].map((type) => <button key={type} className="btn" onClick={() => setCashDialog(type)}>{t(type)}</button>)}
               </div>
+              <button className="btn" onClick={() => setBlindCount(true)}>🔢 {t("Count cash (handover / spot check)")}</button>
               {x.cashMovements.length > 0 && <table className="data"><tbody>{x.cashMovements.map((m: any, i: number) => <tr key={i}><td>{t(m.type)}</td><td className="right">{money(m.amount)}</td></tr>)}</tbody></table>}
               {can("pos.close_day") && <button className="btn danger big" onClick={() => setClosing(true)}>{t("Close register (Z report)")}</button>}
             </div>
@@ -119,6 +123,27 @@ export function PosMore() {
       {sheet && <ChecklistSheet runId={sheet.runId} onClose={() => setSheet(null)} onDone={() => { const then = sheet.then; setSheet(null); if (then) void clock(then); }} />}
       {waste && <WasteDialog onClose={() => setWaste(false)} />}
       {cashDialog && <CashDialog type={cashDialog} onClose={() => setCashDialog(null)} onSubmit={(amount, reason) => api.post(`/api/registers/${regId}/cash`, { type: cashDialog, amount, reason }).then(() => { setCashDialog(null); notify(t("Saved")); void reloadX(); }).catch(fail)} />}
+      {noSale && regId && (
+        <ReasonDialog
+          title={t("Open drawer (no sale)")}
+          askPin={!can("pos.open_drawer")}
+          onClose={() => setNoSale(false)}
+          onSubmit={(reason, managerPin) => api.post(`/api/registers/${regId}/no-sale`, { reason, managerPin }).then(() => { setNoSale(false); notify(t("Drawer opened. The reason is logged.")); }).catch(fail)}
+        />
+      )}
+      {blindCount && regId && (
+        <ClosingDialog
+          expected={x?.expectedCash ?? null}
+          title={t("Count cash (handover / spot check)")}
+          action={t("Save count")}
+          onClose={() => setBlindCount(false)}
+          onSubmit={(counted, denominations) =>
+            api.post<any>(`/api/registers/${regId}/cash-counts`, { counted, denominations, kind: "shift_end" })
+              .then((r) => { setBlindCount(false); notify(r.difference != null ? t("Count saved. Difference: {d}", { d: money(r.difference) }) : t("Count saved")); })
+              .catch(fail)
+          }
+        />
+      )}
       {closing && x && <ClosingDialog expected={x.expectedCash} onClose={() => setClosing(false)} onSubmit={(countedCash, cashCount) => api.post(`/api/registers/${regId}/close`, { countedCash, cashCount }).then((z) => { setClosing(false); notify(t("Z report #{n} created. Difference: {d}", { n: z.z_number, d: money(z.difference) })); void reloadX(); }).catch(fail)} />}
     </div>
   );
@@ -135,11 +160,11 @@ function CashDialog({ type, onSubmit, onClose }: { type: string; onSubmit: (amou
   );
 }
 
-function ClosingDialog({ expected, onSubmit, onClose }: { expected: number; onSubmit: (counted: number, count: Record<string, number>) => void; onClose: () => void }) {
+function ClosingDialog({ expected, onSubmit, onClose, title, action }: { expected: number | null; onSubmit: (counted: number, count: Record<string, number>) => void; onClose: () => void; title?: string; action?: string }) {
   const [count, setCount] = useState<Record<string, number>>({});
   const counted = DENOMINATIONS.reduce((a, d) => a + d * (count[d] ?? 0), 0);
   return (
-    <Modal title={t("Count cash")} onClose={onClose} wide footer={<button className="btn danger" onClick={() => onSubmit(counted, count)}>{t("Close register")}</button>}>
+    <Modal title={title ?? t("Count cash")} onClose={onClose} wide footer={<button className="btn danger" onClick={() => onSubmit(counted, count)}>{action ?? t("Close register")}</button>}>
       <div className="grid cols-3">
         {DENOMINATIONS.map((d) => (
           <Field key={d} label={money(d)}>
@@ -149,8 +174,14 @@ function ClosingDialog({ expected, onSubmit, onClose }: { expected: number; onSu
       </div>
       <div className="row" style={{ marginTop: "1rem", justifyContent: "space-between" }}>
         <span>{t("Counted")}: <strong>{money(counted)}</strong></span>
-        <span>{t("Expected")}: <strong>{money(expected)}</strong></span>
-        <span className={counted - expected === 0 ? "ok" : "error"}>{t("Difference")}: <strong>{money(counted - expected)}</strong></span>
+        {expected != null ? (
+          <>
+            <span>{t("Expected")}: <strong>{money(expected)}</strong></span>
+            <span className={counted - expected === 0 ? "ok" : "error"}>{t("Difference")}: <strong>{money(counted - expected)}</strong></span>
+          </>
+        ) : (
+          <span className="muted">🔒 {t("Blind count: count first, the manager sees the difference")}</span>
+        )}
       </div>
     </Modal>
   );
