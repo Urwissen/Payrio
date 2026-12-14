@@ -41,6 +41,8 @@ import { SupplierOrder } from "./pages/channels/SupplierOrder";
 import { ReceiptFlow, Receiving, SupplierClaims } from "./pages/receiving/Receiving";
 import { LossPrevention } from "./pages/control/LossPrevention";
 import { CheckPage, MyChecks } from "./pages/control/Checks";
+import { CoursePlayer, MyTraining, TutorialCoach, VerifyCertificate } from "./pages/training/Learn";
+import { TrainingAdmin } from "./pages/training/TrainingAdmin";
 
 const RECEIVE = ["goods.receive", "purchasing.manage", "inventory.manage"];
 const CHECKS = ["goods.receive", "inventory.manage", "purchasing.manage", "loss.view", "employees.manage"];
@@ -74,6 +76,7 @@ function Home() {
 export function App() {
   return (
     <BrowserRouter>
+      <TutorialCoach />
       <Routes>
         {/* Guest pages (no login) */}
         <Route path="/t/:token" element={<QrOrder />} />
@@ -89,6 +92,7 @@ export function App() {
         <Route path="/menu-board/:locationId" element={<MenuBoard />} />
         <Route path="/review/:token" element={<ReviewPage />} />
         <Route path="/unsubscribe/:id" element={<UnsubscribePage />} />
+        <Route path="/verify/:code" element={<VerifyCertificate />} />
         <Route path="/display/:registerId" element={<Protected><CustomerDisplay /></Protected>} />
 
         <Route path="/team" element={<TeamApp />} />
@@ -114,6 +118,8 @@ export function App() {
 
         <Route element={<Protected><AdminLayout /></Protected>}>
           <Route path="/home" element={<RoleHome />} />
+          <Route path="/learn" element={<MyTraining />} />
+          <Route path="/learn/:id" element={<CoursePlayer />} />
         </Route>
 
         <Route path="/admin" element={<Protected><AdminLayout /></Protected>}>
@@ -146,6 +152,7 @@ export function App() {
           <Route path="campaigns" element={<Protected perm="marketing.manage"><Campaigns /></Protected>} />
           <Route path="reviews" element={<Protected perm="marketing.manage"><Reviews /></Protected>} />
           <Route path="outbox" element={<Protected perm="marketing.manage"><Outbox /></Protected>} />
+          <Route path="training" element={<Protected anyPerm={["training.manage", "employees.manage"]}><TrainingAdmin /></Protected>} />
           <Route path="task-lists" element={<Protected perm="employees.manage"><TaskLists /></Protected>} />
           <Route path="food-cost" element={<Protected perm="reports.view"><FoodCost /></Protected>} />
           <Route path="menu-engineering" element={<Protected perm="reports.view"><MenuEngineering /></Protected>} />

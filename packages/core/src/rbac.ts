@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   "goods.receive",
   // loss prevention: risk scores, alerts, cash counts, control checks and management audits
   "loss.view",
+  // staff training: courses, assignments, certificates and the HACCP / IfSG quota
+  "training.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

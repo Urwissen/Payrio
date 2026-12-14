@@ -46,6 +46,7 @@ export type RealtimeEvent =
   | { type: "display.update"; registerId: string; payload: unknown }
   | { type: "task.due"; locationId: string; runId: string; name: string; employeeId?: string | null; category?: string }
   | { type: "schedule.updated"; locationId: string }
+  | { type: "training.due"; employeeId: string; courseId: string; state: string }
   | { type: "cost.alert"; productId: string; changePercent: number }
   | { type: "conversation.updated"; conversationId: string; purpose: string; status: string; locationId?: string };
 

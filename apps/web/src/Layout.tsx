@@ -120,6 +120,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/timesheets", label: "Timesheets & tips", perm: "timeclock.manage" },
       { to: "/admin/payroll", label: "Payroll export", anyPerm: ["timeclock.manage", "accounting.export"] },
       { to: "/admin/shifts", label: "Shift list", perm: "timeclock.manage" },
+      { to: "/admin/training", label: "Training & HACCP", anyPerm: ["training.manage", "employees.manage"] },
+      { to: "/learn", label: "My training" },
       { to: "/admin/task-lists", label: "Checklists", perm: "employees.manage" },
       { to: "/admin/haccp", label: "HACCP log", perm: "reports.view" },
       { to: "/admin/team-quality", label: "Team quality", perm: "reports.view" },

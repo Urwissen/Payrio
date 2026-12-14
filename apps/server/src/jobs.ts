@@ -14,6 +14,7 @@ import { pollIncomingWaybills } from "./services/waybills.js";
 import { snapshotForecasts } from "./services/forecast.js";
 import { hygieneReminders } from "./services/quality.js";
 import { autoReorderJob } from "./services/reorder.js";
+import { trainingReminders } from "./services/training.js";
 import { deliverWebhooks } from "./services/webhooks.js";
 import { deliverChannelMessages } from "./services/channels.js";
 import "./services/supplier-orders.js";
@@ -49,6 +50,8 @@ export const JOBS: Job[] = [
   { name: "scheduled_reports", everyMinutes: 60, run: (ctx) => sendScheduledReports(ctx) },
   { name: "loss_patterns", everyMinutes: 60, run: (ctx) => scanLossPatterns(ctx) },
   { name: "control_checks", everyMinutes: 60, run: (ctx) => generateControlChecks(ctx) },
+  // training: onboarding assignments, reminders before due date and expiry, daily digest to managers
+  { name: "training_reminders", everyMinutes: 60, run: (ctx) => trainingReminders(ctx) },
   { name: "rsge_waybills", everyMinutes: 30, run: (ctx) => pollIncomingWaybills(ctx), enabled: (ctx) => isConfigured(ctx.db, "rsge") },
 ];
 

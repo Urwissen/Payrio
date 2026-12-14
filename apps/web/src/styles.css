@@ -452,3 +452,31 @@ html[lang="ka"] .btn, html[lang="ka"] h1, html[lang="ka"] h2, html[lang="ka"] h3
 .list-card.alert-high { border-left: 4px solid var(--danger); }
 .list-card.alert-medium { border-left: 4px solid var(--warning); }
 @media (max-width: 600px) { .qty-stepper button { width: 2.9rem; height: 2.9rem; } .receiving .topbar h1 { font-size: 1.1rem; } }
+
+/* ---------- training ---------- */
+.learn-page { max-width: 720px; margin: 0 auto; padding: 0.5rem 0 5rem; }
+.learn-card { align-items: flex-start; }
+.learn-ico { font-size: 1.8rem; line-height: 1; }
+.learn-alert { background: #fee2e2; border: 1px solid #fca5a5; }
+.learn-lesson { font-size: 1.05rem; line-height: 1.5; }
+.learn-lesson h1, .learn-lesson h2 { line-height: 1.25; }
+.learn-hero { font-size: 3rem; text-align: center; }
+.learn-points li, .learn-dos li, .learn-donts li { margin-bottom: 0.45rem; }
+.learn-dos, .learn-donts { list-style: none; padding-left: 0; }
+.learn-tip { background: #fef9c3; border-radius: 10px; padding: 0.6rem 0.8rem; }
+.learn-try { background: #eff6ff; border-radius: 10px; padding: 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+.quiz-option { justify-content: flex-start; text-align: left; padding: 0.9rem 1rem; font-size: 1rem; min-height: 52px; white-space: normal; }
+.quiz-feedback { border-radius: 10px; padding: 0.5rem 0.7rem; }
+.quiz-feedback.ok { background: #dcfce7; }
+.quiz-feedback.wrong { background: #fee2e2; }
+.coach { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); width: min(520px, calc(100vw - 1.5rem));
+  background: #111827; color: #fff; border-radius: 14px; padding: 0.7rem 0.9rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 0.35rem; }
+.coach .muted { color: #cbd5e1; }
+.coach .btn { background: #374151; color: #fff; border-color: #4b5563; }
+.coach .btn.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+.coach .btn.ghost { background: transparent; border-color: transparent; }
+.coach.small { width: auto; left: auto; right: 0.75rem; transform: none; }
+.coach-try { background: rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 0.35rem 0.5rem; }
+.training-matrix th { min-width: 110px; vertical-align: bottom; text-transform: none; letter-spacing: 0; }
+.training-matrix .sticky { position: sticky; left: 0; background: var(--panel, #fff); z-index: 1; min-width: 160px; }
+.matrix-cell { border: none; cursor: pointer; white-space: nowrap; font-size: 0.8rem; }

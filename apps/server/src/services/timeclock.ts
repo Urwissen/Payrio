@@ -2,6 +2,7 @@ import { complianceWarnings, distributeTipPool, labourCost, workedMinutes } from
 import type { Ctx } from "../context.js";
 import { conflict, notFound } from "../errors.js";
 import { checkOutGate, onClockIn } from "./quality.js";
+import { clockInGate } from "./training.js";
 
 interface Entry {
   id: string;
@@ -19,6 +20,7 @@ export function currentEntry(ctx: Ctx, employeeId: string) {
 /**
  * Clock in, out and breaks. Clocking in starts the check-in checklists of the employee;
  * clocking out needs the blocking check-out checklists to be done (unless `skipChecklists`).
+ * Clocking in is refused while a mandatory training with enforcement "block" is overdue or expired.
  */
 export function clock(ctx: Ctx, employeeId: string, action: "in" | "out" | "break_start" | "break_end", locationId?: string, declaredTips?: number, opts: { skipChecklists?: boolean } = {}) {
   const { db } = ctx;
@@ -28,8 +30,10 @@ export function clock(ctx: Ctx, employeeId: string, action: "in" | "out" | "brea
   switch (action) {
     case "in":
       if (open) throw conflict("Already clocked in");
+      // overdue or expired mandatory training (HACCP, IfSG) stops the check-in, other courses are a hint
+      const training = clockInGate(ctx, employeeId);
       const entry = db.insert<{ id: string }>("time_entries", { employee_id: employeeId, location_id: locationId, clock_in: now });
-      return { ...entry, checklists: onClockIn(ctx, employeeId, locationId, entry.id) };
+      return { ...entry, checklists: onClockIn(ctx, employeeId, locationId, entry.id), training };
     case "out": {
       if (!open) throw conflict("Not clocked in");
       checkOutGate(ctx, employeeId, open as Entry & { location_id: string | null }, !opts.skipChecklists);
