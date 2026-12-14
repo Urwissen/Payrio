@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError, isQueued, mutate } from "../../api";
 import { Field, Modal, ReasonDialog, StatusBadge, useToast } from "../../components/ui";
 import { useOnline, useRealtime, useScanner } from "../../hooks";
@@ -31,24 +31,28 @@ export function OrderScreen() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const nav = useNavigate();
+  const location = useLocation();
+  // A new sale is created on another route, so this screen mounts again: the created order (and an open
+  // payment dialog) are handed over in the history state, which also keeps offline orders on screen.
+  const handoff = (location.state as { order?: Order; pay?: boolean } | null)?.order?.id === id ? (location.state as { order: Order; pay?: boolean }) : null;
   const { device, employee, can, logout } = useSession();
   const { notify, fail } = useToast();
   const online = useOnline();
   const { catalog } = useCatalog(device.locationId);
   const isRetail = device.mode === "retail";
 
-  const [order, setOrder] = useState<Order | null>(null);
+  const [order, setOrder] = useState<Order | null>(handoff?.order ?? null);
   const [drafts, setDrafts] = useState<DraftLine[]>([]);
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [itemDialog, setItemDialog] = useState<{ product: Product; initial?: Partial<DraftLine> } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<null | "pay" | "customer" | "discount" | "void" | "cancel" | "split" | "transfer" | "guests" | "loyalty" | "lineDiscount" | "tab" | "empties">(null);
+  const [dialog, setDialog] = useState<null | "pay" | "customer" | "discount" | "void" | "cancel" | "split" | "transfer" | "guests" | "loyalty" | "lineDiscount" | "tab" | "empties">(handoff?.pay ? "pay" : null);
   // youth protection: highest age already checked for this sale, and the product waiting for the check
   const [ageChecked, setAgeChecked] = useState(0);
   const [ageCheck, setAgeCheck] = useState<{ product: Product; opts: { quantity?: number; price?: number; serialNumber?: string } } | null>(null);
   const [customer, setCustomer] = useState<any | null>(null);
-  const [orderType, setOrderType] = useState<string>(params.get("type") ?? (params.get("table") ? "dine_in" : isRetail ? "retail" : "takeaway"));
+  const [orderType, setOrderType] = useState<string>(handoff?.order.type ?? params.get("type") ?? (params.get("table") ? "dine_in" : isRetail ? "retail" : "takeaway"));
   const tableId = params.get("table");
   const [guests, setGuests] = useState(Number(params.get("guests") ?? 1));
 
@@ -67,6 +71,12 @@ export function OrderScreen() {
   useEffect(() => {
     if (id) void load(id);
   }, [id, load]);
+
+  // Consume the handoff so a reload does not open the payment dialog again
+  useEffect(() => {
+    if (handoff) nav(location.pathname + location.search, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Mirror the current sale to the customer-facing display of this register
   useEffect(() => {
@@ -137,7 +147,7 @@ export function OrderScreen() {
   useScanner(onScan, !itemDialog && !dialog);
 
   /** Persists draft lines. Creates the order if needed. Works offline via the queue. */
-  const commit = async (): Promise<Order | null> => {
+  const commit = async (opts: { pay?: boolean } = {}): Promise<Order | null> => {
     if (!drafts.length) return order;
     const lines = drafts.map(lineDraftPayload);
     try {
@@ -147,7 +157,7 @@ export function OrderScreen() {
         const o = isQueued(r) ? localOrder(newId, drafts, { tableId, type: orderType, customer }) : r;
         setOrder(o);
         setDrafts([]);
-        if (!id) nav(`/pos/order/${o.id}`, { replace: true });
+        if (!id) nav(`/pos/order/${o.id}`, { replace: true, state: { order: o, pay: opts.pay } });
         return o;
       }
       const r = await mutate("POST", `/api/orders/${order.id}/lines`, lines);
@@ -171,7 +181,7 @@ export function OrderScreen() {
   };
 
   const pay = async () => {
-    const o = await commit();
+    const o = await commit({ pay: true });
     if (o) setDialog("pay");
   };
 

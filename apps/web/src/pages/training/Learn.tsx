@@ -185,6 +185,10 @@ export function CoursePlayer() {
   useEffect(() => {
     if (course) setOrder(Object.fromEntries(course.quiz.map((q) => [q.id, shuffled(q.options.length)])));
   }, [course?.id]);
+  // every lesson, the quiz and the result start at the top of the page
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [phase]);
   if (!course) return <div className="learn-page"><p className="muted">{t("Loading…")}</p></div>;
   const done = new Set(course.assignment?.progress ?? []);
   const isTutorial = course.kind === "tutorial";
