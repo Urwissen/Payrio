@@ -1,22 +1,16 @@
 import { Socket } from "node:net";
-import { EntertainmentDetails, entertainmentReceiptLines, kitchenTicketToEscPos, ReceiptData, receiptToEscPos, renderReceiptText, VatId } from "@payrio/core";
+import { docTexts, EntertainmentDetails, entertainmentReceiptLines, kitchenTicketToEscPos, ReceiptData, receiptToEscPos, renderReceiptText, VatId } from "@payrio/core";
+import { documentLang } from "../i18n.js";
 import type { Ctx } from "../context.js";
 import { badRequest, notFound } from "../errors.js";
 import { audit } from "./audit.js";
 import type { LineRow, OrderRow } from "./orders.js";
 
-const METHOD_LABELS: Record<string, string> = {
-  cash: "Bar",
-  card: "Karte",
-  gift_card: "Gutschein",
-  house_account: "Rechnung (Kundenkonto)",
-  voucher: "Voucher",
-  mobile: "Mobile Payment",
-  other: "Sonstige",
-};
-
 /** Builds the receipt document for an order (used for printing, preview and e-mail). */
-export function buildReceiptData(ctx: Ctx, orderId: string, title?: string): ReceiptData {
+/** Receipt titles; the text depends on the receipt language. */
+export type ReceiptTitle = "refundCancel" | "interimBill" | "giftReceipt" | "entertainmentReceipt" | "copy";
+
+export function buildReceiptData(ctx: Ctx, orderId: string, titleKey?: ReceiptTitle): ReceiptData {
   const { db } = ctx;
   const order = db.get<OrderRow & { table_name: string | null; employee_name: string | null }>(
     "SELECT o.*, t.name AS table_name, e.first_name AS employee_name FROM orders o LEFT JOIN tables t ON t.id = o.table_id LEFT JOIN employees e ON e.id = o.employee_id WHERE o.id = ?",
@@ -34,8 +28,11 @@ export function buildReceiptData(ctx: Ctx, orderId: string, title?: string): Rec
   const tse = fiscal ? db.get<{ serial: string }>("SELECT serial FROM tse_devices WHERE id = ?", fiscal.tse_id) : undefined;
   const register = order.register_id ? db.byId<{ serial: string }>("registers", order.register_id) : undefined;
   const customer = order.customer_id ? db.byId<{ first_name: string; last_name: string; company: string; loyalty_points: number }>("customers", order.customer_id) : undefined;
+  const lang = documentLang(ctx, order.location_id);
+  const T = docTexts(lang);
 
   return {
+    lang,
     header: {
       name: company.name ?? loc.name,
       address: [loc.street, `${loc.zip ?? ""} ${loc.city ?? ""}`.trim()].filter(Boolean) as string[],
@@ -43,7 +40,7 @@ export function buildReceiptData(ctx: Ctx, orderId: string, title?: string): Rec
       taxNumber: loc.tax_number ?? undefined,
       vatId: loc.vat_id ?? undefined,
     },
-    title: title ?? (order.training ? "Trainingsbeleg - kein gültiger Beleg" : order.refund_of ? "Rückgabe" : undefined),
+    title: titleKey ? T[titleKey] : order.training ? T.trainingReceipt : order.refund_of ? T.refund : undefined,
     receiptNumber: order.receipt_number ?? `#${order.number}`,
     table: order.table_name,
     operator: order.employee_name ?? "-",
@@ -61,7 +58,7 @@ export function buildReceiptData(ctx: Ctx, orderId: string, title?: string): Rec
     serviceCharge: order.service_charge || undefined,
     total: order.total,
     taxes: order.taxes,
-    payments: payments.map((p) => ({ method: METHOD_LABELS[p.method] ?? p.method, amount: p.amount + p.tip + p.change_given })),
+    payments: payments.map((p) => ({ method: T.methods[p.method] ?? p.method, amount: p.amount + p.tip + p.change_given })),
     tip: order.tip || undefined,
     change: payments.reduce((a, p) => a + p.change_given, 0) || undefined,
     customer: customer ? { name: [customer.first_name, customer.last_name].filter(Boolean).join(" ") || customer.company, points: customer.loyalty_points } : null,
@@ -79,11 +76,11 @@ export function buildReceiptData(ctx: Ctx, orderId: string, title?: string): Rec
             error: fiscal.error ?? undefined,
           }
         : null,
-    footer: company.footer ?? ["Vielen Dank für Ihren Besuch!"],
+    footer: company.footer ?? [T.thanks],
   };
 }
 
-export function printReceipt(ctx: Ctx, orderId: string, opts: { openDrawer?: boolean; title?: string; printerId?: string } = {}) {
+export function printReceipt(ctx: Ctx, orderId: string, opts: { openDrawer?: boolean; title?: ReceiptTitle; printerId?: string } = {}) {
   const { db } = ctx;
   const order = db.byId<OrderRow>("orders", orderId);
   if (!order) return null;
@@ -105,7 +102,8 @@ export function printEntertainmentReceipt(ctx: Ctx, orderId: string, details: En
   if (!order) throw notFound("order");
   if (order.status !== "paid") throw badRequest("The entertainment receipt is printed after payment");
   const loc = db.byId<{ name: string; street: string | null; zip: string | null; city: string | null }>("locations", order.location_id)!;
-  const data = buildReceiptData(ctx, orderId, "Bewirtungsbeleg");
+  // the Bewirtungsbeleg is a German tax form: always printed in German
+  const data = { ...buildReceiptData(ctx, orderId), lang: "de" as const, title: docTexts("de").entertainmentReceipt };
   const fmt = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " EUR";
   const form = entertainmentReceiptLines(
     { ...details, date: details.date ?? new Date(order.closed_at ?? order.opened_at).toLocaleDateString("de-DE"), place: details.place ?? [loc.name, loc.street, `${loc.zip ?? ""} ${loc.city ?? ""}`.trim()].filter(Boolean).join(", ") },
@@ -124,7 +122,7 @@ export function printEntertainmentReceipt(ctx: Ctx, orderId: string, details: En
 
 /** Interim bill ("Zwischenrechnung"), not a fiscal receipt. */
 export function printInterimBill(ctx: Ctx, orderId: string) {
-  return printReceipt(ctx, orderId, { title: "Zwischenrechnung - kein Kassenbeleg" });
+  return printReceipt(ctx, orderId, { title: "interimBill" });
 }
 
 export function printKitchenTickets(ctx: Ctx, order: OrderRow, lines: LineRow[], isVoid = false, rush = false) {
@@ -133,20 +131,23 @@ export function printKitchenTickets(ctx: Ctx, order: OrderRow, lines: LineRow[],
   const server = order.employee_id ? db.byId<{ first_name: string }>("employees", order.employee_id) : undefined;
   const byStation = new Map<string, LineRow[]>();
   for (const l of lines) if (l.kitchen_station_id) byStation.set(l.kitchen_station_id, [...(byStation.get(l.kitchen_station_id) ?? []), l]);
+  const lang = documentLang(ctx, order.location_id);
+  const T = docTexts(lang);
   for (const [stationId, items] of byStation) {
     const station = db.byId<{ name: string; printer_id: string | null }>("kitchen_stations", stationId);
     if (!station?.printer_id) continue;
     const ticket = {
-      station: isVoid ? `STORNO ${station.name}` : station.name,
+      station: isVoid ? `${T.voidTicket} ${station.name}` : station.name,
       orderNumber: String(order.number),
       table: table?.name,
       server: server?.first_name ?? "",
-      course: items[0].course ? `Gang ${items[0].course}` : null,
+      course: items[0].course ? `${T.course} ${items[0].course}` : null,
       createdAt: new Date().toISOString(),
       rush,
+      lang,
       items: items.map((i) => ({ quantity: i.quantity, name: i.name, modifiers: i.modifiers.map((m) => m.name), note: i.note ?? undefined, seat: i.seat })),
     };
-    const preview = [ticket.station, ticket.table ? `Tisch ${ticket.table}` : `#${ticket.orderNumber}`, ...ticket.items.map((i) => `${i.quantity}x ${i.name}`)].join("\n");
+    const preview = [ticket.station, ticket.table ? `${T.tableShort} ${ticket.table}` : `#${ticket.orderNumber}`, ...ticket.items.map((i) => `${i.quantity}x ${i.name}`)].join("\n");
     queueJob(ctx, station.printer_id, "kitchen", kitchenTicketToEscPos(ticket), preview);
   }
 }

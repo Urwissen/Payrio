@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AdminLayout, FullScreen } from "./Layout";
 import { useSession } from "./session";
+import { startPath } from "@payrio/core";
 import { t } from "./i18n";
 import { Login } from "./pages/Login";
 import { DeviceSetup } from "./pages/DeviceSetup";
@@ -33,13 +34,17 @@ import { CountAnalysis, FoodCost, MenuEngineering, PrepList, Reorder, Waste } fr
 import { Absences, HaccpLog, LiveLabour, StaffPlanner, TeamQuality } from "./pages/backoffice/Team";
 import { TeamApp } from "./pages/team/TeamApp";
 import { Kiosk } from "./pages/Kiosk";
+import { RoleHome } from "./pages/RoleHome";
 
-/** Redirects to the login when nobody is signed in, and hides pages the employee may not open. */
-function Protected({ perm, children }: { perm?: string; children: ReactNode }) {
-  const { employee, ready, can } = useSession();
+/**
+ * Redirects to the login when nobody is signed in, and hides pages the employee may not open.
+ * `perm` is required; with `anyPerm` one of the listed permissions is enough.
+ */
+function Protected({ perm, anyPerm, children }: { perm?: string; anyPerm?: string[]; children: ReactNode }) {
+  const { employee, ready, can, canAny } = useSession();
   if (!ready) return <div className="login-screen" />;
   if (!employee) return <Navigate to="/login" replace />;
-  if (perm && !can(perm)) return <div className="main"><h1>{t("No permission")}</h1><p className="muted">{t("Ask a manager to grant you access.")}</p></div>;
+  if ((perm && !can(perm)) || (anyPerm && !canAny(anyPerm))) return <div className="main"><h1>{t("No permission")}</h1><p className="muted">{t("Ask a manager to grant you access.")}</p></div>;
   return <>{children}</>;
 }
 
@@ -51,12 +56,10 @@ function PosHome() {
 }
 
 function Home() {
-  const { employee, device, ready, can } = useSession();
+  const { employee, device, ready, can, workspace } = useSession();
   if (!ready) return null;
   if (!employee) return <Navigate to="/login" replace />;
-  if (device.stationId && can("kitchen.view")) return <Navigate to="/kds" replace />;
-  if (device.registerId && can("pos.sell")) return <Navigate to="/pos" replace />;
-  return <Navigate to={can("reports.view") ? "/admin" : can("pos.sell") ? "/setup" : "/kds"} replace />;
+  return <Navigate to={startPath(workspace, device, can)} replace />;
 }
 
 export function App() {
@@ -98,6 +101,10 @@ export function App() {
           <Route path="/reservations" element={<Protected perm="reservations.manage"><Reservations /></Protected>} />
         </Route>
 
+        <Route element={<Protected><AdminLayout /></Protected>}>
+          <Route path="/home" element={<RoleHome />} />
+        </Route>
+
         <Route path="/admin" element={<Protected><AdminLayout /></Protected>}>
           <Route index element={<Protected perm="reports.view"><Dashboard /></Protected>} />
           <Route path="reports" element={<Protected perm="reports.view"><Reports /></Protected>} />
@@ -105,14 +112,14 @@ export function App() {
           <Route path="forecast" element={<Protected perm="reports.view"><ForecastPage /></Protected>} />
           <Route path="events" element={<Protected perm="reports.view"><EventsPage /></Protected>} />
           <Route path="events/:id" element={<Protected perm="reports.view"><EventDetail /></Protected>} />
-          <Route path="invoices" element={<Protected perm="customers.manage"><Invoices /></Protected>} />
+          <Route path="invoices" element={<Protected anyPerm={["customers.manage", "accounting.export"]}><Invoices /></Protected>} />
           <Route path="lots" element={<Protected perm="inventory.manage"><Lots /></Protected>} />
-          <Route path="payroll" element={<Protected perm="timeclock.manage"><Payroll /></Protected>} />
+          <Route path="payroll" element={<Protected anyPerm={["timeclock.manage", "accounting.export"]}><Payroll /></Protected>} />
           <Route path="commissions" element={<Protected perm="reports.view"><Commissions /></Protected>} />
           <Route path="customer-groups" element={<Protected perm="customers.manage"><CustomerGroups /></Protected>} />
           <Route path="screens" element={<Protected perm="locations.manage"><Screens /></Protected>} />
           <Route path="saved-reports" element={<Protected perm="reports.view"><SavedReports /></Protected>} />
-          <Route path="accounting" element={<Protected perm="reports.view"><Accounting /></Protected>} />
+          <Route path="accounting" element={<Protected anyPerm={["reports.view", "accounting.export"]}><Accounting /></Protected>} />
           <Route path="quotes" element={<Protected perm="pos.sell"><Quotes /></Protected>} />
           <Route path="service-orders" element={<Protected perm="pos.sell"><ServiceOrders /></Protected>} />
           <Route path="special-orders" element={<Protected perm="pos.sell"><SpecialOrders /></Protected>} />

@@ -992,7 +992,7 @@ export async function refundOrder(ctx: Ctx, orderId: string, input: RefundInput,
     await finishOrderTransaction(ctx, refund.id, registerId, "Beleg", grossByVat, [{ amount: refund.total, type: tsePaymentType(input.method) }]);
   }
   audit(ctx, user.sub, "refund", "order", orderId, { refundId: refund.id, total: refund.total, reason: input.reason, approver });
-  printReceipt(ctx, refund.id, { openDrawer: input.method === "cash", title: "Rückgabe / Storno" });
+  printReceipt(ctx, refund.id, { openDrawer: input.method === "cash", title: "refundCancel" });
   ctx.events.domain("order.refunded", { id: refund.id, refundOf: orderId, locationId: original.location_id, total: refund.total, source: original.source });
   return getOrder(ctx, refund.id);
 }

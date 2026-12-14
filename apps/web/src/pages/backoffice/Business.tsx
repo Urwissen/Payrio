@@ -35,10 +35,11 @@ export function Invoices() {
   const { data, reload } = useApi<Row[]>(`/api/invoices?${new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}) })}`);
   const [open, setOpen] = useState<string | null>(null);
   const [create, setCreate] = useState(false);
+  const canEdit = useSession().can("customers.manage");
   const openSum = (data ?? []).filter((i) => i.status === "issued" && i.kind === "invoice").reduce((s, i) => s + i.open, 0);
   const overdue = (data ?? []).filter((i) => i.overdue);
   return (
-    <Page title={t("Invoices")} action={<button className="btn primary" onClick={() => setCreate(true)}>+ {t("New invoice")}</button>}>
+    <Page title={t("Invoices")} action={canEdit ? <button className="btn primary" onClick={() => setCreate(true)}>+ {t("New invoice")}</button> : undefined}>
       <div className="grid cols-3" style={{ marginBottom: "1rem" }}>
         <Kpi label={t("Open receivables")} value={money(openSum)} />
         <Kpi label={t("Overdue")} value={<span className={overdue.length ? "error" : ""}>{overdue.length}</span>} hint={money(overdue.reduce((s, i) => s + i.open, 0))} />
@@ -79,6 +80,8 @@ export function Invoices() {
 
 function InvoiceDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: inv, reload } = useApi<Row>(`/api/invoices/${id}`);
+  // the accountant (accounting.export) may read and download, but not change invoices
+  const canEdit = useSession().can("customers.manage");
   const [email, setEmail] = useState("");
   const { fail, notify } = useToast();
   useEffect(() => setEmail(inv?.buyer?.email ?? ""), [inv]);
@@ -93,8 +96,8 @@ function InvoiceDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <button className="btn" onClick={() => openHtml(`/api/invoices/${id}/html`).catch(fail)}>🖨 {t("Print / PDF")}</button>
           <button className="btn" onClick={() => download(`/api/invoices/${id}/xml`, `${inv.number}.xml`).catch(fail)}>⬇ XRechnung</button>
           <button className="btn" onClick={() => download(`/api/invoices/${id}/xml?profile=en16931`, `${inv.number}-zugferd.xml`).catch(fail)}>⬇ ZUGFeRD XML</button>
-          {inv.status === "issued" && inv.kind === "invoice" && <button className="btn success" onClick={() => api.post(`/api/invoices/${id}/pay`, {}).then(() => { notify(t("Marked as paid")); void reload(); }).catch(fail)}>✓ {t("Paid")}</button>}
-          {inv.status !== "cancelled" && inv.kind === "invoice" && (
+          {canEdit && inv.status === "issued" && inv.kind === "invoice" && <button className="btn success" onClick={() => api.post(`/api/invoices/${id}/pay`, {}).then(() => { notify(t("Marked as paid")); void reload(); }).catch(fail)}>✓ {t("Paid")}</button>}
+          {canEdit && inv.status !== "cancelled" && inv.kind === "invoice" && (
             <button className="btn danger" onClick={() => { const reason = prompt(t("Reason for the credit note")); if (reason) api.post(`/api/invoices/${id}/credit`, { reason }).then(() => { notify(t("Credit note created")); onClose(); }).catch(fail); }}>↩ {t("Cancel with credit note")}</button>
           )}
         </div>

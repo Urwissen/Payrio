@@ -51,12 +51,20 @@ docker run -p 3000:3000 -v payrio-data:/app/data -e PAYRIO_JWT_SECRET=change-me 
 | --- | --- | --- |
 | Back office | `admin@payrio.local` / `payrio-admin` | Owner |
 | Back office | `manager@payrio.local` / `payrio-manager` | Manager |
+| Back office | `stock@payrio.local` / `payrio-stock` | Stock & purchasing |
+| Back office | `accountant@payrio.local` / `payrio-accountant` | Accountant (English) |
 | POS (PIN) | `1234` | Owner |
 | POS (PIN) | `2222` | Manager |
 | POS (PIN) | `1111` | Server (bistro) |
 | POS (PIN) | `4444` | Cashier (store) |
 | Kitchen display (PIN) | `3333` | Kitchen |
+| POS (PIN) | `1313` | Bartender (Georgian) |
+| Back office (PIN) | `6060` Stock, `7070` Accountant | |
 | Team app `/team` (PIN) | `5555` Lea, `6666` Jonas, `7777` Ayla, `8888` Noah, `5678` Mia, `4545` Elif, `4747` Paul | Staff |
+
+Each role gets its own workspace: a start screen at `/home` with the tasks it needs, and on phones a bottom tab bar. Owners see everything, other roles see their workspace first and all other permitted functions under **All functions**. The workspace can be set per role under **People → Roles**.
+
+The app speaks **German, English and Georgian**. Every employee has a language (People), every location a receipt language (Setup → Locations), and guests can switch on every public page. Amounts use the location currency (EUR or GEL).
 
 A device is assigned to a register or kitchen station once under **Device setup** (log in with a back office account). After that, staff sign in with their PIN.
 

@@ -1,4 +1,6 @@
+import { docTexts, fillText, LOCALE_TAGS } from "@payrio/core";
 import type { Ctx } from "../context.js";
+import { documentLang } from "../i18n.js";
 import { badRequest, conflict, notFound } from "../errors.js";
 import { queueMessage } from "./messaging.js";
 
@@ -12,17 +14,19 @@ export function sendReservationReminders(ctx: Ctx, hoursAhead = 24) {
   const s = ctx.db.getSetting<{ reminderHours?: number; reminderText?: string }>("reservations", {});
   const now = new Date();
   const until = new Date(now.getTime() + (s.reminderHours ?? hoursAhead) * 3600_000).toISOString();
-  const due = ctx.db.all<{ id: string; name: string; email: string | null; phone: string | null; party_size: number; starts_at: string; location_name: string; timezone: string }>(
+  const due = ctx.db.all<{ id: string; name: string; email: string | null; phone: string | null; party_size: number; starts_at: string; location_id: string; location_name: string; timezone: string }>(
     `SELECT r.*, l.name AS location_name, l.timezone FROM reservations r JOIN locations l ON l.id = r.location_id
       WHERE r.status IN ('booked', 'confirmed') AND r.reminder_sent_at IS NULL AND r.starts_at > ? AND r.starts_at <= ?`,
     now.toISOString(), until,
   );
   for (const r of due) {
-    const when = new Date(r.starts_at).toLocaleString("de-DE", { timeZone: r.timezone, weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    const text = (s.reminderText ?? "Hallo {{name}}, wir freuen uns auf Ihren Besuch am {{when}} für {{party}} Personen im {{location}}. Falls Sie verhindert sind, sagen Sie bitte kurz ab.")
-      .replace("{{name}}", r.name).replace("{{when}}", when).replace("{{party}}", String(r.party_size)).replace("{{location}}", r.location_name);
+    const lang = documentLang(ctx, r.location_id);
+    const T = docTexts(lang);
+    const when = new Date(r.starts_at).toLocaleString(LOCALE_TAGS[lang], { timeZone: r.timezone, weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const template = s.reminderText ?? T.reservationReminder.replace(/\{(\w+)\}/g, "{{$1}}");
+    const text = template.replace("{{name}}", r.name).replace("{{when}}", when).replace("{{party}}", String(r.party_size)).replace("{{location}}", r.location_name);
     if (r.phone) queueMessage(ctx, { channel: "sms", recipient: r.phone, body: text, purpose: "reservation_reminder", referenceId: r.id });
-    if (r.email) queueMessage(ctx, { channel: "email", recipient: r.email, subject: `Ihre Reservierung im ${r.location_name}`, body: text, purpose: "reservation_reminder", referenceId: r.id });
+    if (r.email) queueMessage(ctx, { channel: "email", recipient: r.email, subject: fillText(T.reservationSubject, { location: r.location_name }), body: text, purpose: "reservation_reminder", referenceId: r.id });
     ctx.db.update("reservations", r.id, { reminder_sent_at: now.toISOString() });
   }
   return due.length;

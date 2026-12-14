@@ -16,6 +16,11 @@ const BOOLEAN_COLUMNS = new Set([
 
 /** Columns added after the first release: [table, column, definition]. */
 const MIGRATION_COLUMNS: [string, string, string][] = [
+  // languages: per employee (UI) and per location (receipts, tickets, guest messages); NULL = merchant default
+  ["employees", "language", "TEXT"],
+  ["locations", "language", "TEXT"],
+  // role workspace (owner, manager, server, bartender, kitchen, cashier, stock, accountant); NULL = derived from permissions
+  ["roles", "profile", "TEXT"],
   ["employees", "positions_json", "TEXT NOT NULL DEFAULT '[]'"],
   ["employees", "contract_hours_week", "REAL"],
   ["employees", "max_hours_week", "REAL"],

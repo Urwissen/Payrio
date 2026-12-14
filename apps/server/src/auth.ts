@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { hasPermission, Permission } from "@payrio/core";
+import { hasAnyPermission, hasPermission, Permission } from "@payrio/core";
 import type { Db } from "./db/index.js";
 import { HttpError } from "./errors.js";
 
@@ -73,6 +73,14 @@ export function requirePermission(...perms: Permission[]) {
     if (!req.user) throw new HttpError(401, "Authentication required");
     const missing = perms.filter((p) => !hasPermission(req.user!.perms, p));
     if (missing.length) throw new HttpError(403, `Missing permission: ${missing.join(", ")}`);
+  };
+}
+
+/** Route guard that passes with any one of the permissions. */
+export function requireAnyPermission(...perms: Permission[]) {
+  return async (req: FastifyRequest, _reply: FastifyReply) => {
+    if (!req.user) throw new HttpError(401, "Authentication required");
+    if (!hasAnyPermission(req.user.perms, perms)) throw new HttpError(403, `Missing permission: ${perms.join(" or ")}`);
   };
 }
 

@@ -3,7 +3,8 @@ import { api, download } from "../../api";
 import { CrudPage } from "../../components/CrudPage";
 import { Field, Modal, StatusBadge, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
-import { dateTime, money } from "../../format";
+import { date, dateTime, money } from "../../format";
+import { useSession } from "../../session";
 import { t } from "../../i18n";
 
 type FieldKind = "text" | "secret" | "number" | "bool" | "select" | "list" | "json";
@@ -339,6 +340,7 @@ export function Accounting() {
   const qs = `from=${from}&to=${to}`;
   const { data } = useApi<{ day: string; vat_id: number; method: string; gross: number }[]>(`/api/accounting/daily-revenue?${qs}`, [qs]);
   const { fail, notify } = useToast();
+  const { canAny } = useSession();
   const [busy, setBusy] = useState(false);
   const days = new Map<string, { gross: number; cash: number; byMethod: Record<string, number> }>();
   for (const r of data ?? []) {
@@ -359,13 +361,16 @@ export function Accounting() {
       <div className="row">
         <button className="btn primary" onClick={() => download(`/api/accounting/datev?${qs}`, `EXTF_Buchungsstapel_${from}_${to}.csv`).catch(fail)}>⬇ {t("DATEV export")}</button>
         <button className="btn" disabled={busy} onClick={() => { setBusy(true); api.post<{ vouchers: string[] }>(`/api/accounting/lexoffice?${qs}`, {}).then((r) => notify(t("{n} vouchers sent to lexoffice", { n: r.vouchers.length }))).catch(fail).finally(() => setBusy(false)); }}>{t("Send to lexoffice")}</button>
+        {canAny(["fiscal.manage", "accounting.export"]) && (
+          <button className="btn" onClick={() => download(`/api/fiscal/dsfinvk?${qs}`, `dsfinvk_${from}_${to}.zip`).catch(fail)}>⬇ {t("DSFinV-K export (tax audit)")}</button>
+        )}
       </div>
       <div className="panel" style={{ padding: 0 }}>
         <table className="data">
           <thead><tr><th>{t("Date")}</th><th className="right">{t("Gross")}</th><th className="right">{t("Cash")}</th><th>{t("Payment methods")}</th></tr></thead>
           <tbody>
             {[...days.entries()].map(([day, d]) => (
-              <tr key={day}><td>{day}</td><td className="right">{money(d.gross)}</td><td className="right">{money(d.cash)}</td><td className="small">{Object.entries(d.byMethod).map(([m, v]) => `${t(m)} ${money(v)}`).join(" · ")}</td></tr>
+              <tr key={day}><td>{date(day)}</td><td className="right">{money(d.gross)}</td><td className="right">{money(d.cash)}</td><td className="small">{Object.entries(d.byMethod).map(([m, v]) => `${t(m)} ${money(v)}`).join(" · ")}</td></tr>
             ))}
           </tbody>
         </table>

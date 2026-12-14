@@ -3,8 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../../api";
 import { Field, Modal, NumPad, StatusBadge, useToast } from "../../components/ui";
 import { useApi, useRealtime } from "../../hooks";
-import { date, money, time } from "../../format";
-import { lang, setLang, t } from "../../i18n";
+import { date, money, time, weekdayShort } from "../../format";
+import { t } from "../../i18n";
+import { LanguagePicker } from "../../components/LanguagePicker";
 import { useSession } from "../../session";
 import { ChecklistSheet, shrinkImage } from "./Checklist";
 import { HygienePrompt } from "./Hygiene";
@@ -12,7 +13,7 @@ import { HygienePrompt } from "./Hygiene";
 type Tab = "today" | "shifts" | "tasks" | "requests" | "team";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const weekday = (iso: string) => new Date(iso).toLocaleDateString(lang() === "de" ? "de-DE" : "en-GB", { weekday: "short", day: "2-digit", month: "2-digit" });
+const weekday = (iso: string) => weekdayShort(iso);
 const span = (s: { starts_at: string; ends_at: string }) => `${time(s.starts_at)}–${time(s.ends_at)}`;
 const hm = (minutes: number) => `${Math.floor(minutes / 60)}:${String(Math.round(minutes % 60)).padStart(2, "0")}`;
 
@@ -65,6 +66,7 @@ function TeamLogin() {
         <div className="pin-dots">{[0, 1, 2, 3].map((i) => <span key={i} className={pin.length > i ? "on" : ""} />)}</div>
         <NumPad onKey={(k) => (k === "⌫" ? setPin(pin.slice(0, -1)) : k === "C" ? setPin("") : pin.length < 8 && setPin(pin + k))} extra="C" />
         {pin.length > 4 && <button className="btn primary block" style={{ marginTop: "0.5rem" }} onClick={() => submit(pin)}>{t("Login")}</button>}
+        <div className="row" style={{ justifyContent: "center", marginTop: "1rem" }}><LanguagePicker variant="buttons" /></div>
       </div>
     </div>
   );
@@ -91,8 +93,8 @@ function TeamHome() {
         </div>
         <div className="row">
           {can("pos.sell") && <button className="btn" onClick={() => nav("/pos")}>🧾</button>}
-          {can("reports.view") && <button className="btn" onClick={() => nav("/admin")}>⚙️</button>}
-          <button className="btn ghost small" onClick={() => setLang(lang() === "de" ? "en" : "de")}>{lang() === "de" ? "EN" : "DE"}</button>
+          <button className="btn" aria-label={t("Home")} onClick={() => nav("/home")}>🏠</button>
+          <LanguagePicker variant="buttons" />
           <button className="btn ghost small" onClick={() => logout()}>⎋</button>
         </div>
       </div>

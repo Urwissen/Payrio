@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { money } from "../format";
+import { dateTime, money } from "../format";
 import { t } from "../i18n";
 import { Empty, Field, Modal, MoneyInput, useToast } from "./ui";
 
@@ -116,7 +116,7 @@ function display(f: FieldDef, v: unknown): ReactNode {
   if (f.type === "tags") return (v as string[]).join(", ");
   if (f.type === "select" && f.source) return <SourceLabel source={f.source} id={String(v)} />;
   if (f.type === "select" && f.options) return f.options.find((o) => o.value === v)?.label ?? String(v);
-  if (f.type === "datetime") return new Date(v as string).toLocaleString();
+  if (f.type === "datetime") return dateTime(v as string);
   return String(v);
 }
 

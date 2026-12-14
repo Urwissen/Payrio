@@ -1,6 +1,7 @@
 import { Fragment, ReactNode, useEffect, useState } from "react";
 import { useApi } from "../../hooks";
-import { t } from "../../i18n";
+import { lang, t } from "../../i18n";
+import { formatDateWith, formatNumberIn } from "@payrio/core";
 import { useSession } from "../../session";
 
 /** Location chosen for planning pages (kept across pages and reloads). */
@@ -31,7 +32,7 @@ const WEATHER_ICON: [number, string][] = [[0, "☀️"], [2, "🌤️"], [3, "�
 export const weatherIcon = (code: number | null | undefined) => (code == null ? "" : (WEATHER_ICON.find(([max]) => code <= max)?.[1] ?? "🌡️"));
 
 export const dayLabel = (iso: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "numeric" }) =>
-  new Intl.DateTimeFormat(localStorage.getItem("payrio.lang") === "en" ? "en-GB" : "de-DE", { ...opts, timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
+  formatDateWith(lang(), new Date(`${iso.slice(0, 10)}T00:00:00Z`), { ...opts, timeZone: "UTC" });
 
 export const SEVERITY_ICON: Record<string, string> = { warning: "⚠️", opportunity: "💡", info: "ℹ️" };
 
@@ -97,4 +98,4 @@ function inline(s: string): ReactNode[] {
 
 /** Quantity or percentage in the UI language (1 decimal at most). */
 export const num = (n: number | null | undefined, digits = 1) =>
-  n == null ? "–" : n.toLocaleString(localStorage.getItem("payrio.lang") === "en" ? "en-GB" : "de-DE", { maximumFractionDigits: digits });
+  n == null ? "–" : formatNumberIn(lang(), n, { maximumFractionDigits: digits });

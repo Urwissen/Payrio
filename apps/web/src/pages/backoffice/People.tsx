@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PERMISSIONS } from "@payrio/core";
+import { LANGUAGE_NAMES, LANGUAGES, PERMISSIONS, PROFILE_IDS, WORKSPACES } from "@payrio/core";
 import { api } from "../../api";
 import { CrudPage } from "../../components/CrudPage";
 import { Field, Modal, MoneyInput, StatusBadge, useToast } from "../../components/ui";
@@ -149,6 +149,7 @@ export function Employees() {
         { key: "max_hours_week", label: t("Max. hours per week"), type: "number" },
         { key: "vacation_days_year", label: t("Vacation days per year"), type: "number" },
         { key: "color", label: t("Colour") },
+        { key: "language", label: t("Language (empty = default)"), type: "select", options: LANGUAGES.map((l) => ({ value: l, label: LANGUAGE_NAMES[l] })) },
         { key: "has_pin", label: "PIN", type: "bool", list: true, hideInForm: true },
       ]}
       defaults={{ role_id: "role_server", location_ids: [] }}
@@ -182,10 +183,20 @@ export function Roles() {
       title={t("Roles & permissions")}
       path="roles"
       search={false}
-      fields={[{ key: "name", label: t("Name"), required: true, list: true }]}
+      fields={[
+        { key: "name", label: t("Name"), required: true, list: true },
+        {
+          key: "profile", label: t("Workspace (home screen and menu)"), type: "select", list: true,
+          options: PROFILE_IDS.map((id) => ({ value: id, label: `${WORKSPACES[id].icon} ${t(WORKSPACES[id].label)}` })),
+        },
+      ]}
       defaults={{ permissions: ["pos.sell"] }}
       extraKeys={["permissions"]}
       extraForm={(row, setRow) => (
+        <>
+        <p className="small muted" style={{ marginTop: "0.75rem" }}>
+          {row.profile ? t(WORKSPACES[row.profile as keyof typeof WORKSPACES]?.summary ?? "") : t("Without a workspace it is derived from the permissions.")}
+        </p>
         <div className="grid cols-3" style={{ marginTop: "1rem" }}>
           {PERMISSIONS.map((p) => (
             <label key={p} className="check">
@@ -194,6 +205,7 @@ export function Roles() {
             </label>
           ))}
         </div>
+        </>
       )}
     />
   );

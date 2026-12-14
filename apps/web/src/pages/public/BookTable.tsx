@@ -4,6 +4,7 @@ import { api } from "../../api";
 import { Field, useToast } from "../../components/ui";
 import { date as fmtDate, time as fmtTime, today } from "../../format";
 import { t } from "../../i18n";
+import { LanguagePicker } from "../../components/LanguagePicker";
 
 /** Online table booking: pick party size, day and a free time slot. Tables are assigned automatically. */
 export function BookTable() {
@@ -52,9 +53,12 @@ export function BookTable() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   return (
     <div className="guest">
-      <div className="guest-header">
-        <h1 style={{ margin: 0 }}>{t("Book a table")}</h1>
-        <div className="muted">{location?.name}</div>
+      <div className="guest-header row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div>
+          <h1 style={{ margin: 0 }}>{t("Book a table")}</h1>
+          <div className="muted">{location?.name}</div>
+        </div>
+        <LanguagePicker variant="buttons" />
       </div>
       <div className="panel stack">
         <div className="grid cols-2">

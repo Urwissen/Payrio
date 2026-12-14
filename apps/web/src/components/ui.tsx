@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { ApiError } from "../api";
 import { centsFromInput, centsToInput, money } from "../format";
-import { t } from "../i18n";
+import { t, tError } from "../i18n";
 
 // ---------------------------------------------------------------------------
 // Toasts
@@ -22,7 +22,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), error ? 6000 : 3000);
   }, []);
   const notify = useCallback((text: string) => push(text), [push]);
-  const fail = useCallback((e: unknown) => push(e instanceof ApiError ? t(e.message) : e instanceof Error ? e.message : String(e), true), [push]);
+  const fail = useCallback((e: unknown) => push(e instanceof ApiError ? tError(e.message) : e instanceof Error ? e.message : String(e), true), [push]);
   return (
     <ToastContext.Provider value={{ notify, fail }}>
       {children}

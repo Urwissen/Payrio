@@ -6,6 +6,7 @@ import { Field, Modal, StatusBadge, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
 import { dateTime, money, today } from "../../format";
 import { t } from "../../i18n";
+import { LANGUAGE_NAMES, LANGUAGES } from "@payrio/core";
 
 export function Locations() {
   return (
@@ -25,6 +26,8 @@ export function Locations() {
         { key: "vat_id", label: t("VAT ID") },
         { key: "service_charge_percent", label: t("Service charge % (dine-in)"), type: "number" },
         { key: "timezone", label: t("Time zone") },
+        { key: "country", label: t("Country") },
+        { key: "language", label: t("Receipt language (empty = default)"), type: "select", list: true, options: LANGUAGES.map((l) => ({ value: l, label: LANGUAGE_NAMES[l] })) },
       ]}
       defaults={{ kind: "hospitality", country: "DEU", timezone: "Europe/Berlin" }}
     />

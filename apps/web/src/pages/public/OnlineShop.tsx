@@ -5,6 +5,7 @@ import { Field, Modal, StatusBadge, useToast } from "../../components/ui";
 import { PaymentResult } from "./Pay";
 import { money } from "../../format";
 import { t } from "../../i18n";
+import { LanguagePicker } from "../../components/LanguagePicker";
 import { CartLine, CartList, cartTotal, GuestMenu, PublicMenu, toApiLines } from "./GuestMenu";
 
 /** Online ordering for pickup or delivery. Orders go straight to the kitchen and appear on the POS. */
@@ -103,9 +104,12 @@ export function OnlineShop() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   return (
     <div className="guest">
-      <div className="guest-header">
-        <h1 style={{ margin: 0 }}>{location?.name ?? t("Online ordering")}</h1>
-        {location && <div className="muted">{[location.street, `${location.zip ?? ""} ${location.city ?? ""}`.trim(), location.phone].filter(Boolean).join(" · ")}</div>}
+      <div className="guest-header row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div>
+          <h1 style={{ margin: 0 }}>{location?.name ?? t("Online ordering")}</h1>
+          {location && <div className="muted">{[location.street, `${location.zip ?? ""} ${location.city ?? ""}`.trim(), location.phone].filter(Boolean).join(" · ")}</div>}
+        </div>
+        <LanguagePicker variant="buttons" />
       </div>
       <div className="row" style={{ marginBottom: "1rem" }}>
         <button className={`btn ${type === "takeaway" ? "primary" : ""}`} onClick={() => setType("takeaway")}>🛍 {t("Pickup")}</button>

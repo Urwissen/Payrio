@@ -12,7 +12,7 @@
   --warning: #b45309;
   --radius: 10px;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.05);
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Georgian", "BPG Arial", sans-serif;
   color: var(--ink);
   background: var(--bg);
   font-size: 15px;
@@ -375,3 +375,50 @@ table.data tr.clickable:hover td { background: #f9fafb; cursor: pointer; }
 .menu-item .desc { font-size: 0.9rem; color: #9ca3af; }
 .menu-item .tags { margin-left: 0.5rem; font-size: 0.8rem; color: #34d399; }
 .menu-item.soldout { opacity: 0.4; text-decoration: line-through; }
+
+/* Language switch (DE / EN / KA) */
+.lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; flex-shrink: 0; }
+.lang-switch button { border: 0; background: transparent; padding: 0.35rem 0.65rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); min-height: 2.2rem; }
+.lang-switch button.on { background: var(--ink); color: #fff; }
+.sidebar-select { margin: 0.25rem 0.75rem; background: rgba(255, 255, 255, 0.08); color: #e5e7eb; border: 1px solid rgba(255, 255, 255, 0.15); }
+.sidebar-select option { color: var(--ink); }
+.sidebar .nav-more { background: none; border: 0; color: #9ca3af; text-align: left; padding: 0.9rem 0.75rem 0.3rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; }
+.sidebar .nav-more:hover { color: #fff; }
+
+/* Role home screen: big touch targets, mobile first */
+.role-home { max-width: 1100px; margin: 0 auto; }
+.role-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem; }
+.role-head h1 { margin: 0.1rem 0 0.35rem; font-size: 1.6rem; }
+.role-badge { font-size: 0.9rem; }
+.role-kpis { margin-bottom: 1rem; }
+.role-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.status-card { display: flex; gap: 0.75rem; align-items: center; background: #fff; border-radius: 14px; box-shadow: var(--shadow); padding: 0.85rem 1rem; color: var(--ink); }
+.status-card > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.status-card .ico { font-size: 1.4rem; }
+.status-card.warn { border-left: 4px solid var(--warning); }
+.home-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.8rem; }
+.home-tile { display: flex; flex-direction: column; gap: 0.3rem; min-height: 120px; padding: 1rem; background: #fff; border-radius: 16px; box-shadow: var(--shadow); color: var(--ink); border: 2px solid transparent; transition: border-color 0.15s, transform 0.1s; }
+.home-tile:hover, .home-tile:focus-visible { border-color: var(--accent); }
+.home-tile:active { transform: scale(0.98); }
+.home-tile .ico { font-size: 2rem; line-height: 1; }
+.home-tile .label { font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
+.home-tile .hint { font-size: 0.8rem; color: var(--muted); }
+
+/* Bottom tab bar of the back office on phones */
+.bottom-tabs { display: none; }
+@media (max-width: 900px) {
+  .app.has-tabs .main { padding-bottom: 5.5rem; }
+  .bottom-tabs { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: #fff; box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08); z-index: 50; padding-bottom: env(safe-area-inset-bottom); }
+  .bottom-tabs a, .bottom-tabs button { flex: 1; background: none; border: 0; padding: 0.5rem 0.15rem 0.55rem; font-size: 0.72rem; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
+  .bottom-tabs .ico { font-size: 1.35rem; }
+  .bottom-tabs .on { color: var(--primary); font-weight: 700; }
+  .sidebar.open { padding-bottom: 5rem; }
+}
+@media (max-width: 600px) {
+  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .home-tile { min-height: 108px; padding: 0.85rem; }
+  .role-head h1 { font-size: 1.3rem; }
+  .role-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+/* Georgian words are long: let buttons and headings wrap instead of overflowing */
+html[lang="ka"] .btn, html[lang="ka"] h1, html[lang="ka"] h2, html[lang="ka"] h3, html[lang="ka"] .home-tile .label { overflow-wrap: anywhere; hyphens: auto; }

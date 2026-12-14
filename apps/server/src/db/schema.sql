@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS locations (
   -- table pacing: max covers starting per 15 minute slot (0 = unlimited) and max online orders per 15 minutes
   pacing_covers INTEGER NOT NULL DEFAULT 0,
   pacing_online_orders INTEGER NOT NULL DEFAULT 0,
+  language TEXT,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -64,7 +65,8 @@ CREATE TABLE IF NOT EXISTS kitchen_stations (
 CREATE TABLE IF NOT EXISTS roles (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  permissions_json TEXT NOT NULL DEFAULT '[]'
+  permissions_json TEXT NOT NULL DEFAULT '[]',
+  profile TEXT
 );
 
 CREATE TABLE IF NOT EXISTS employees (
@@ -80,6 +82,7 @@ CREATE TABLE IF NOT EXISTS employees (
   tip_weight REAL DEFAULT 1,
   location_ids_json TEXT NOT NULL DEFAULT '[]',
   color TEXT,
+  language TEXT,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );

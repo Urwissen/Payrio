@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../../api";
 import { Empty, Field, Kpi, Modal, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
-import { date, dateTime, money, today } from "../../format";
+import { date, dateTime, money, num, today } from "../../format";
 import { t } from "../../i18n";
 import { useSession } from "../../session";
 import { WASTE_REASONS, WasteDialog } from "../team/TeamApp";
@@ -24,8 +24,8 @@ export function useLocationChoice(): [string, (id: string) => void, ReactNode] {
   return [loc, setLoc, select];
 }
 
-const pct = (v: number | null | undefined) => (v == null ? "–" : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })} %`);
-const qty = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 3 });
+const pct = (v: number | null | undefined) => (v == null ? "–" : `${num(v, 1)} %`);
+const qty = (v: number) => num(v, 3);
 const STATUS_COLOR: Record<string, string> = { ok: "green", warning: "amber", critical: "red" };
 
 // ---------------------------------------------------------------------------

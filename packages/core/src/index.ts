@@ -23,3 +23,5 @@ export * from "./quality.js";
 export * from "./einvoice.js";
 export * from "./payroll.js";
 export * from "./bar.js";
+export * from "./i18n.js";
+export * from "./workspaces.js";

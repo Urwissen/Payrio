@@ -7,8 +7,9 @@
  * gross amounts and VAT per rate, payment type, TSE serial number and signature counter,
  * the signature and the cash register serial number. The TSE data can be shown as QR code.
  */
-import { Cents, currency, formatEUR } from "./money.js";
+import { Cents, currency } from "./money.js";
 import { VAT_LABELS, VatId } from "./tax.js";
+import { docTexts, DocTexts, formatDateWith, formatMoneyIn, hasGeorgian, Lang, LOCALE_TAGS, transliterateGeorgian } from "./i18n.js";
 
 export interface ReceiptData {
   header: { name: string; address: string[]; taxNumber?: string; vatId?: string; phone?: string };
@@ -39,10 +40,20 @@ export interface ReceiptData {
     error?: string;
   } | null;
   footer?: string[];
+  /** Language of the printed texts (default German). Amounts and dates follow its locale. */
+  lang?: Lang;
 }
 
-const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtDate = (iso: string, lang: Lang = "de") =>
+  formatDateWith(lang, iso, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+
+/** VAT rate label in the receipt language (rates 5-7 are words, not percentages). */
+function vatLabel(id: VatId, T: DocTexts): string {
+  if (id === 5) return T.vatNotTaxable;
+  if (id === 6) return T.vatExempt;
+  if (id === 7) return T.vatUnknown;
+  return VAT_LABELS[id];
+}
 
 function lr(left: string, right: string, width: number): string {
   const space = width - left.length - right.length;
@@ -66,57 +77,60 @@ function wrap(text: string, width: number): string[] {
 const vatLetter = (id: VatId) => "ABCDEFG"[id - 1];
 
 export function renderReceiptText(r: ReceiptData, width = 42): string {
+  const lang = r.lang ?? "de";
+  const T = docTexts(lang);
+  const fm = (c: Cents) => formatMoneyIn(lang, c);
   const L: string[] = [];
   const rule = "-".repeat(width);
   L.push(center(r.header.name, width));
   r.header.address.forEach((a) => L.push(center(a, width)));
-  if (r.header.phone) L.push(center(`Tel. ${r.header.phone}`, width));
-  if (r.header.taxNumber) L.push(center(`St.-Nr. ${r.header.taxNumber}`, width));
-  if (r.header.vatId) L.push(center(`USt-IdNr. ${r.header.vatId}`, width));
+  if (r.header.phone) L.push(center(`${T.phone} ${r.header.phone}`, width));
+  if (r.header.taxNumber) L.push(center(`${T.taxNumber} ${r.header.taxNumber}`, width));
+  if (r.header.vatId) L.push(center(`${T.vatId} ${r.header.vatId}`, width));
   L.push(rule);
-  if (r.title) L.push(center(r.title.toUpperCase(), width));
-  L.push(lr(`Beleg ${r.receiptNumber}`, fmtDate(r.finishedAt), width));
-  if (r.table) L.push(`Tisch: ${r.table}`);
-  L.push(`Bedient von: ${r.operator}`);
+  if (r.title) L.push(center(r.title.toLocaleUpperCase(LOCALE_TAGS[lang]), width));
+  L.push(lr(`${T.receipt} ${r.receiptNumber}`, fmtDate(r.finishedAt, lang), width));
+  if (r.table) L.push(`${T.table}: ${r.table}`);
+  L.push(`${T.servedBy}: ${r.operator}`);
   L.push(rule);
   for (const l of r.lines) {
     const qty = Number.isInteger(l.quantity) ? `${l.quantity}x` : `${l.quantity.toFixed(3)}`;
-    L.push(lr(`${qty} ${l.name}`, `${formatEUR(l.total)} ${vatLetter(l.vatId)}`, width));
+    L.push(lr(`${qty} ${l.name}`, `${fm(l.total)} ${vatLetter(l.vatId)}`, width));
     for (const m of l.modifiers ?? []) L.push(`   + ${m}`);
     if (l.note) wrap(`   "${l.note}"`, width).forEach((s) => L.push(s));
   }
   L.push(rule);
-  if (r.discountTotal) L.push(lr("Rabatt", `-${formatEUR(r.discountTotal)}`, width));
-  if (r.serviceCharge) L.push(lr("Servicezuschlag", formatEUR(r.serviceCharge), width));
-  L.push(lr(`SUMME ${currency()}`, formatEUR(r.total), width));
+  if (r.discountTotal) L.push(lr(T.discount, `-${fm(r.discountTotal)}`, width));
+  if (r.serviceCharge) L.push(lr(T.serviceCharge, fm(r.serviceCharge), width));
+  L.push(lr(`${T.total} ${currency()}`, fm(r.total), width));
   L.push("");
-  for (const p of r.payments) L.push(lr(p.method, formatEUR(p.amount), width));
-  if (r.tip) L.push(lr("Trinkgeld", formatEUR(r.tip), width));
-  if (r.change) L.push(lr("Rückgeld", formatEUR(r.change), width));
+  for (const p of r.payments) L.push(lr(p.method, fm(p.amount), width));
+  if (r.tip) L.push(lr(T.tip, fm(r.tip), width));
+  if (r.change) L.push(lr(T.change, fm(r.change), width));
   L.push(rule);
-  L.push(lr("USt", "Netto      USt     Brutto", width));
+  L.push(lr(T.vat, T.vatColumns, width));
   for (const t of r.taxes) {
-    const cols = `${formatEUR(t.net).padStart(9)} ${formatEUR(t.tax).padStart(8)} ${formatEUR(t.gross).padStart(9)}`;
-    L.push(lr(`${vatLetter(t.vatId)} ${VAT_LABELS[t.vatId]}`, cols, width));
+    const cols = `${fm(t.net).padStart(9)} ${fm(t.tax).padStart(8)} ${fm(t.gross).padStart(9)}`;
+    L.push(lr(`${vatLetter(t.vatId)} ${vatLabel(t.vatId, T)}`, cols, width));
   }
   if (r.customer) {
     L.push(rule);
-    L.push(`Kunde: ${r.customer.name}`);
-    if (r.customer.points != null) L.push(`Bonuspunkte: ${r.customer.points}`);
+    L.push(`${T.customer}: ${r.customer.name}`);
+    if (r.customer.points != null) L.push(`${T.loyaltyPoints}: ${r.customer.points}`);
   }
   if (r.tse) {
     L.push(rule);
     if (r.tse.error) {
-      L.push("TSE ausgefallen");
+      L.push(T.tseFailed);
       wrap(r.tse.error, width).forEach((s) => L.push(s));
     } else {
-      L.push(`Kassen-Seriennr.: ${r.tse.cashRegisterSerial}`);
-      wrap(`TSE-Seriennr.: ${r.tse.serialNumber}`, width).forEach((s) => L.push(s));
-      L.push(`TSE-Transaktion: ${r.tse.transactionNumber}`);
-      L.push(`TSE-Signaturzähler: ${r.tse.signatureCounter}`);
-      L.push(`TSE-Start: ${r.tse.startTime}`);
-      L.push(`TSE-Ende: ${r.tse.endTime}`);
-      wrap(`TSE-Signatur: ${r.tse.signature}`, width).forEach((s) => L.push(s));
+      L.push(`${T.registerSerial}: ${r.tse.cashRegisterSerial}`);
+      wrap(`${T.tseSerial}: ${r.tse.serialNumber}`, width).forEach((s) => L.push(s));
+      L.push(`${T.tseTransaction}: ${r.tse.transactionNumber}`);
+      L.push(`${T.tseCounter}: ${r.tse.signatureCounter}`);
+      L.push(`${T.tseStart}: ${r.tse.startTime}`);
+      L.push(`${T.tseEnd}: ${r.tse.endTime}`);
+      wrap(`${T.tseSignature}: ${r.tse.signature}`, width).forEach((s) => L.push(s));
     }
   }
   if (r.footer?.length) {
@@ -154,7 +168,8 @@ export class EscPos {
     return this;
   }
   text(s: string) {
-    for (const ch of s) this.bytes.push(cp858(ch));
+    // thermal printers have no Georgian glyphs: print the Latin transliteration
+    for (const ch of hasGeorgian(s) || s.includes("₾") ? transliterateGeorgian(s) : s) this.bytes.push(cp858(ch));
     return this;
   }
   line(s = "") {
@@ -194,7 +209,7 @@ export class EscPos {
 }
 
 const CP858: Record<string, number> = {
-  "€": 0xd5, "ä": 0x84, "ö": 0x94, "ü": 0x81, "Ä": 0x8e, "Ö": 0x99, "Ü": 0x9a, "ß": 0xe1, "é": 0x82, "è": 0x8a, "à": 0x85, "ç": 0x87, "°": 0xf8,
+  "\u00a0": 0x20, "\u202f": 0x20, "€": 0xd5, "ä": 0x84, "ö": 0x94, "ü": 0x81, "Ä": 0x8e, "Ö": 0x99, "Ü": 0x9a, "ß": 0xe1, "é": 0x82, "è": 0x8a, "à": 0x85, "ç": 0x87, "°": 0xf8,
 };
 
 function cp858(ch: string): number {
@@ -223,16 +238,19 @@ export interface KitchenTicket {
   createdAt: string;
   items: { quantity: number; name: string; modifiers?: string[]; note?: string; seat?: number | null }[];
   rush?: boolean;
+  lang?: Lang;
 }
 
 export function kitchenTicketToEscPos(t: KitchenTicket): Uint8Array {
+  const lang = t.lang ?? "de";
+  const T = docTexts(lang);
   const p = new EscPos().init().align("center").bold(true).size(2, 2);
-  p.line(t.table ? `Tisch ${t.table}` : `#${t.orderNumber}`).size(1, 1);
-  if (t.rush) p.line("*** EILIG ***");
+  p.line(t.table ? `${T.tableShort} ${t.table}` : `#${t.orderNumber}`).size(1, 1);
+  if (t.rush) p.line(T.rush);
   p.line(`${t.station}${t.course ? ` - ${t.course}` : ""}`).bold(false).align("left");
-  p.line(`${t.server}  ${new Date(t.createdAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`).line("-".repeat(32));
+  p.line(`${t.server}  ${formatDateWith(lang, t.createdAt, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`).line("-".repeat(32));
   for (const i of t.items) {
-    p.size(1, 2).bold(true).line(`${i.quantity}x ${i.name}${i.seat ? ` (P${i.seat})` : ""}`).size(1, 1).bold(false);
+    p.size(1, 2).bold(true).line(`${i.quantity}x ${i.name}${i.seat ? ` (${T.seatShort}${i.seat})` : ""}`).size(1, 1).bold(false);
     for (const m of i.modifiers ?? []) p.line(`   ${m}`);
     if (i.note) p.line(`   >> ${i.note}`);
   }

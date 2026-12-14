@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { barcodeSvg, escapeXml, formatMoney, xlsxFiles } from "@payrio/core";
-import { requirePermission } from "../auth.js";
+import { requireAnyPermission, requirePermission } from "../auth.js";
 import type { Ctx } from "../context.js";
 import { badRequest, HttpError, notFound } from "../errors.js";
 import { answerAnalyticsQuestion, extractSupplierDocument, SupplierDocument } from "../integrations/ai.js";
@@ -346,11 +346,11 @@ export function registerIntegrationRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   // ------------------------------------------------------------ accounting & external shops
-  app.get("/api/accounting/datev", perm("reports.view"), async (req, reply) => {
+  app.get("/api/accounting/datev", { preHandler: requireAnyPermission("reports.view", "accounting.export") }, async (req, reply) => {
     const r = range(req);
     return reply.type("text/csv; charset=windows-1252").header("content-disposition", `attachment; filename="EXTF_Buchungsstapel_${r.from.slice(0, 10)}.csv"`).send(accounting.datevExport(ctx, r));
   });
-  app.get("/api/accounting/daily-revenue", perm("reports.view"), async (req) => accounting.dailyRevenue(ctx, range(req)));
+  app.get("/api/accounting/daily-revenue", { preHandler: requireAnyPermission("reports.view", "accounting.export") }, async (req) => accounting.dailyRevenue(ctx, range(req)));
   app.post("/api/accounting/lexoffice", admin, async (req) => accounting.pushToLexoffice(ctx, range(req)));
   app.post("/api/shops/:platform/publish", admin, async (req) => {
     const platform = param(req, "platform") as shops.ShopPlatform;

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { randomBytes } from "node:crypto";
 import { z, ZodType } from "zod";
+import { LANGUAGES, PROFILE_IDS } from "@payrio/core";
 import type { Ctx } from "../context.js";
 import { Row } from "../db/index.js";
 import { hashSecret } from "../auth.js";
@@ -31,6 +32,7 @@ export const RESOURCES: CrudResource[] = [
       street: optStr, zip: optStr, city: optStr, country: optStr, phone: optStr, email: optStr,
       timezone: optStr, vat_id: optStr, tax_number: optStr,
       service_charge_percent: z.number().min(0).max(100).optional(),
+      language: z.enum(LANGUAGES).nullish(),
       opening_hours: json.optional(),
       active: bool.optional(),
     }),
@@ -75,7 +77,7 @@ export const RESOURCES: CrudResource[] = [
     table: "roles",
     permission: "employees.manage",
     orderBy: "name",
-    schema: obj({ name: str.min(1), permissions: z.array(z.string()) }),
+    schema: obj({ name: str.min(1), permissions: z.array(z.string()), profile: z.enum(PROFILE_IDS).nullish() }),
   },
   {
     path: "employees",
@@ -90,7 +92,7 @@ export const RESOURCES: CrudResource[] = [
       role_id: str, pin: z.string().regex(/^\d{4,8}$/, "PIN must have 4-8 digits").optional(),
       password: z.string().min(8).optional(), hourly_wage: cents.optional(), tip_weight: z.number().min(0).optional(),
       personnel_number: optStr, commission_percent: z.number().min(0).max(100).optional(),
-      location_ids: z.array(z.string()).optional(), color: optStr, active: bool.optional(),
+      location_ids: z.array(z.string()).optional(), color: optStr, active: bool.optional(), language: z.enum(LANGUAGES).nullish(),
       positions: z.array(z.string()).optional(), contract_hours_week: z.number().min(0).max(60).nullish(),
       max_hours_week: z.number().min(0).max(60).nullish(), vacation_days_year: z.number().min(0).max(60).optional(),
     }),

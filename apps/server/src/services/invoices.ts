@@ -1,7 +1,8 @@
-import { allocate, EInvoice, formatInvoiceNumber, GrossLine, InvoiceLine, InvoiceParty, InvoiceTax, invoiceTotals, negateTotals, toCiiXml, validateEInvoice, VAT_RATES, VatId } from "@payrio/core";
+import { allocate, currency, docTexts, EInvoice, fillText, isLang, Lang, LOCALE_TAGS, formatInvoiceNumber, GrossLine, InvoiceLine, InvoiceParty, InvoiceTax, invoiceTotals, negateTotals, toCiiXml, validateEInvoice, VAT_RATES, VatId } from "@payrio/core";
 import type { Ctx } from "../context.js";
 import { badRequest, conflict, notFound } from "../errors.js";
 import { getIntegration } from "../integrations/config.js";
+import { documentLang } from "../i18n.js";
 import { audit } from "./audit.js";
 import { queueMessage } from "./messaging.js";
 import type { LineRow, OrderRow } from "./orders.js";
@@ -167,7 +168,10 @@ export function invoiceFromOrder(ctx: Ctx, orderId: string, opts: CreateOptions,
     }
   }
   const cleaned = grossLines;
-  const adjustments = [order.discount_total ? `Enthält Rabatte von ${eur(order.discount_total, "EUR")}` : null, order.service_charge ? `Enthält Servicepauschale von ${eur(order.service_charge, "EUR")}` : null].filter(Boolean).join(". ");
+  const lang = documentLang(ctx, order.location_id);
+  const T = docTexts(lang);
+  const cur = currency();
+  const adjustments = [order.discount_total ? fillText(T.includesDiscounts, { amount: money(lang, order.discount_total, cur) }) : null, order.service_charge ? fillText(T.includesServiceCharge, { amount: money(lang, order.service_charge, cur) }) : null].filter(Boolean).join(". ");
   if (adjustments) opts = { ...opts, notes: [opts.notes, adjustments].filter(Boolean).join(" ") };
   const paid = db.get<{ s: number }>("SELECT COALESCE(SUM(amount), 0) AS s FROM payments WHERE order_id = ? AND status = 'completed' AND method != 'house_account'", orderId)!.s;
   const inv = insertInvoice(ctx, { locationId: order.location_id, orderId, lines: cleaned, paid: order.status === "paid" || order.status === "partially_refunded" ? paid : Math.min(paid, order.total), opts: { ...opts, customerId: opts.customerId ?? order.customer_id }, employeeId });
@@ -266,42 +270,49 @@ export function invoiceXml(ctx: Ctx, id: string, profile?: "xrechnung" | "en1693
   return toCiiXml(toEInvoice(ctx, inv), profile ?? getIntegration(ctx.db, "einvoice").profile ?? "xrechnung");
 }
 
-const eur = (c: number, currency: string) => new Intl.NumberFormat("de-DE", { style: "currency", currency }).format(c / 100);
+const money = (lang: Lang, c: number, currency: string) => new Intl.NumberFormat(LOCALE_TAGS[lang], { style: "currency", currency }).format(c / 100);
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
-const deDate = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : "");
+const fmtDate = (lang: Lang, d: string | null) => (d ? new Intl.DateTimeFormat(LOCALE_TAGS[lang], { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${d.slice(0, 10)}T00:00:00Z`)) : "");
 
-/** Printable invoice (A4, print to PDF in the browser). Prices are shown net with VAT per rate. */
-export function invoiceHtml(ctx: Ctx, id: string) {
+/**
+ * Printable invoice (A4, print to PDF in the browser). Prices are shown net with VAT per rate.
+ * The language is the location's document language unless one is given; the XML stays language neutral.
+ */
+export function invoiceHtml(ctx: Ctx, id: string, language?: string | null) {
   const inv = ctx.db.byId<InvoiceRow>("invoices", id);
   if (!inv) throw notFound("invoice");
+  const lang: Lang = isLang(language) ? language : documentLang(ctx, inv.location_id);
+  const T = docTexts(lang);
+  const eur = (c: number, currency: string) => money(lang, c, currency);
+  const deDate = (d: string | null) => fmtDate(lang, d);
   const s = inv.seller;
   const b = inv.buyer;
-  const title = inv.kind === "credit_note" ? "Gutschrift / Rechnungskorrektur" : "Rechnung";
+  const title = inv.kind === "credit_note" ? T.creditNote : T.invoice;
   const original = inv.credit_of ? ctx.db.byId<InvoiceRow>("invoices", inv.credit_of) : undefined;
   const rows = inv.lines
     .map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td class="r">${l.quantity}</td><td class="r">${eur(Math.round(l.netUnitPrice), inv.currency)}</td><td class="r">${l.vatRate} %</td><td class="r">${eur(l.netAmount, inv.currency)}</td></tr>`)
     .join("");
-  const taxes = inv.taxes.map((t) => `<tr><td colspan="5" class="r">USt ${t.rate} % auf ${eur(t.basis, inv.currency)}</td><td class="r">${eur(t.tax, inv.currency)}</td></tr>`).join("");
-  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${title} ${esc(inv.number)}</title><style>
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;max-width:800px;margin:24px auto;padding:0 16px;font-size:14px}
+  const taxes = inv.taxes.map((t) => `<tr><td colspan="5" class="r">${esc(fillText(T.vatOn, { rate: t.rate, basis: eur(t.basis, inv.currency) }))}</td><td class="r">${eur(t.tax, inv.currency)}</td></tr>`).join("");
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${title} ${esc(inv.number)}</title><style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans Georgian",sans-serif;color:#111;max-width:800px;margin:24px auto;padding:0 16px;font-size:14px}
 h1{font-size:22px;margin:24px 0 4px}.muted{color:#666}.grid{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
 table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:6px 4px;border-bottom:1px solid #ddd;text-align:left}.r{text-align:right}
 tfoot td{border:none}.total td{font-weight:700;font-size:16px;border-top:2px solid #111}footer{margin-top:32px;font-size:12px;color:#555}
 @media print{button{display:none}body{margin:0}}
 </style></head><body>
-<button onclick="print()">Drucken / PDF</button>
+<button onclick="print()">${T.printPdf}</button>
 <div class="grid"><div><div class="muted" style="font-size:11px">${esc(s.name)} · ${esc(s.street)} · ${esc(s.zip)} ${esc(s.city)}</div>
-<p><strong>${esc(b.name)}</strong><br>${b.contactName ? `${esc(b.contactName)}<br>` : ""}${esc(b.street)}<br>${esc(b.zip)} ${esc(b.city)}${b.vatId ? `<br>USt-IdNr. ${esc(b.vatId)}` : ""}</p></div>
+<p><strong>${esc(b.name)}</strong><br>${b.contactName ? `${esc(b.contactName)}<br>` : ""}${esc(b.street)}<br>${esc(b.zip)} ${esc(b.city)}${b.vatId ? `<br>${T.vatId} ${esc(b.vatId)}` : ""}</p></div>
 <div class="r"><strong>${esc(s.name)}</strong><br>${esc(s.street)}<br>${esc(s.zip)} ${esc(s.city)}<br>${esc(s.phone)}<br>${esc(s.email)}</div></div>
 <h1>${title} ${esc(inv.number)}</h1>
-<div class="muted">Rechnungsdatum ${deDate(inv.issue_date)} · Leistungsdatum ${deDate(inv.delivery_date)}${inv.buyer_reference ? ` · Ihre Referenz ${esc(inv.buyer_reference)}` : ""}${original ? ` · zu Rechnung ${esc(original.number)} vom ${deDate(original.issue_date)}` : ""}</div>
-<table><thead><tr><th>Pos.</th><th>Bezeichnung</th><th class="r">Menge</th><th class="r">Einzelpreis netto</th><th class="r">USt</th><th class="r">Gesamt netto</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr><td colspan="5" class="r">Summe netto</td><td class="r">${eur(inv.net, inv.currency)}</td></tr>${taxes}
-<tr class="total"><td colspan="5" class="r">Gesamtbetrag</td><td class="r">${eur(inv.gross, inv.currency)}</td></tr>
-${inv.paid_amount ? `<tr><td colspan="5" class="r">Bereits bezahlt</td><td class="r">${eur(inv.paid_amount, inv.currency)}</td></tr><tr><td colspan="5" class="r"><strong>Offener Betrag</strong></td><td class="r"><strong>${eur(inv.gross - inv.paid_amount, inv.currency)}</strong></td></tr>` : ""}</tfoot></table>
+<div class="muted">${T.invoiceDate} ${deDate(inv.issue_date)} · ${T.deliveryDate} ${deDate(inv.delivery_date)}${inv.buyer_reference ? ` · ${T.yourReference} ${esc(inv.buyer_reference)}` : ""}${original ? ` · ${esc(fillText(T.toInvoice, { number: original.number, date: deDate(original.issue_date) }))}` : ""}</div>
+<table><thead><tr><th>${T.pos}</th><th>${T.description}</th><th class="r">${T.quantity}</th><th class="r">${T.unitNet}</th><th class="r">${T.vat}</th><th class="r">${T.lineNet}</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td colspan="5" class="r">${T.sumNet}</td><td class="r">${eur(inv.net, inv.currency)}</td></tr>${taxes}
+<tr class="total"><td colspan="5" class="r">${T.grandTotal}</td><td class="r">${eur(inv.gross, inv.currency)}</td></tr>
+${inv.paid_amount ? `<tr><td colspan="5" class="r">${T.alreadyPaid}</td><td class="r">${eur(inv.paid_amount, inv.currency)}</td></tr><tr><td colspan="5" class="r"><strong>${T.openAmount}</strong></td><td class="r"><strong>${eur(inv.gross - inv.paid_amount, inv.currency)}</strong></td></tr>` : ""}</tfoot></table>
 ${inv.notes ? `<p>${esc(inv.notes)}</p>` : ""}
-<p>${esc(inv.payment_terms ?? "")}${inv.due_date ? ` Fällig am ${deDate(inv.due_date)}.` : ""}</p>
-<footer>${esc(s.name)} · ${s.vatId ? `USt-IdNr. ${esc(s.vatId)}` : ""} ${s.taxNumber ? `· Steuernummer ${esc(s.taxNumber)}` : ""} ${s.iban ? `· IBAN ${esc(s.iban)}${s.bic ? ` · BIC ${esc(s.bic)}` : ""}` : ""}<br>Diese Rechnung liegt zusätzlich als elektronische Rechnung (XRechnung, EN 16931) vor.</footer>
+<p>${esc(inv.payment_terms ?? "")}${inv.due_date ? ` ${esc(fillText(T.dueOn, { date: deDate(inv.due_date) }))}` : ""}</p>
+<footer>${esc(s.name)} · ${s.vatId ? `${T.vatId} ${esc(s.vatId)}` : ""} ${s.taxNumber ? `· ${T.taxNumber} ${esc(s.taxNumber)}` : ""} ${s.iban ? `· IBAN ${esc(s.iban)}${s.bic ? ` · BIC ${esc(s.bic)}` : ""}` : ""}<br>${T.einvoiceNote}</footer>
 </body></html>`;
 }
 
@@ -311,14 +322,16 @@ export function sendInvoice(ctx: Ctx, id: string, email?: string | null) {
   if (!inv) throw notFound("invoice");
   const to = email || inv.buyer.email;
   if (!to) throw badRequest("No e-mail address for the buyer");
+  const lang = documentLang(ctx, inv.location_id);
+  const T = docTexts(lang);
   const xml = invoiceXml(ctx, id);
-  const html = invoiceHtml(ctx, id);
-  const kind = inv.kind === "credit_note" ? "Gutschrift" : "Rechnung";
+  const html = invoiceHtml(ctx, id, lang);
+  const kind = inv.kind === "credit_note" ? T.creditNote : T.invoice;
   const msg = queueMessage(ctx, {
     channel: "email",
     recipient: to,
     subject: `${kind} ${inv.number} – ${inv.seller.name}`,
-    body: `Guten Tag,\n\nanbei erhalten Sie unsere ${kind} ${inv.number} über ${eur(inv.gross, inv.currency)} als elektronische Rechnung (XRechnung).\n\nMit freundlichen Grüßen\n${inv.seller.name}`,
+    body: fillText(T.invoiceMail, { kind, number: inv.number, amount: money(lang, inv.gross, inv.currency), seller: inv.seller.name }),
     html,
     attachments: [{ filename: `${inv.number}.xml`, content: xml, contentType: "application/xml", encoding: "utf8" }],
     purpose: "invoice",

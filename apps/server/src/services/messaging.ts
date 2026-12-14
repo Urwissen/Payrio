@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
-import { formatMoney, renderReceiptText } from "@payrio/core";
+import { docTexts, fillText, formatMoneyIn, LOCALE_TAGS, renderReceiptText } from "@payrio/core";
+import { documentLang } from "../i18n.js";
 import type { Ctx } from "../context.js";
 import { getIntegration, isConfigured, logIntegration } from "../integrations/config.js";
 import { http } from "../integrations/http.js";
@@ -89,13 +90,15 @@ const htmlEscape = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">
  * The text is the same as the printed receipt, including the TSE data.
  */
 export function emailReceipt(ctx: Ctx, orderId: string, email: string, opts: { gift?: boolean } = {}) {
-  const data = buildReceiptData(ctx, orderId, opts.gift ? "GESCHENKBELEG" : undefined);
+  const data = buildReceiptData(ctx, orderId, opts.gift ? "giftReceipt" : undefined);
+  const T = docTexts(data.lang);
   let text: string;
   if (opts.gift) {
-    text = [data.header.name, ...data.header.address, "", "GESCHENKBELEG", "", ...data.lines.map((l) => `${l.quantity} x ${l.name}`), "", `Beleg ${data.receiptNumber}`, ...(data.footer ?? [])].join("\n");
+    const title = T.giftReceipt.toLocaleUpperCase(LOCALE_TAGS[data.lang ?? "de"]);
+    text = [data.header.name, ...data.header.address, "", title, "", ...data.lines.map((l) => `${l.quantity} x ${l.name}`), "", `${T.receipt} ${data.receiptNumber}`, ...(data.footer ?? [])].join("\n");
   } else text = renderReceiptText(data, 48);
   const company = ctx.db.getSetting<{ name?: string }>("company", {});
-  const subject = `${opts.gift ? "Geschenkbeleg" : "Ihr Beleg"} ${data.receiptNumber ?? ""} – ${company.name ?? "Payrio"}`;
+  const subject = `${opts.gift ? T.giftReceipt : T.yourReceipt} ${data.receiptNumber ?? ""} – ${company.name ?? "Payrio"}`;
   const html = `<!doctype html><html><body style="font-family:ui-monospace,Menlo,monospace;background:#f5f5f5;padding:24px"><pre style="background:#fff;padding:24px;max-width:480px;margin:auto;border-radius:8px">${htmlEscape(text)}</pre></body></html>`;
   ctx.db.run("UPDATE orders SET customer_email = COALESCE(customer_email, ?) WHERE id = ?", email, orderId);
   return queueMessage(ctx, { channel: "email", recipient: email, subject, body: text, html, purpose: opts.gift ? "gift_receipt" : "receipt", referenceId: orderId });
@@ -103,8 +106,10 @@ export function emailReceipt(ctx: Ctx, orderId: string, email: string, opts: { g
 
 /** SMS receipt: a short text with a link to the digital receipt. */
 export function smsReceipt(ctx: Ctx, orderId: string, phone: string) {
-  const o = ctx.db.byId<{ total: number; receipt_number: string; id: string }>("orders", orderId);
+  const o = ctx.db.byId<{ total: number; receipt_number: string; id: string; location_id: string }>("orders", orderId);
   if (!o) throw new Error("order not found");
   const url = `${ctx.config.publicBaseUrl}/receipt/${o.id}`;
-  return queueMessage(ctx, { channel: "sms", recipient: phone, body: `Ihr Beleg ${o.receipt_number ?? ""} über ${formatMoney(o.total)}: ${url}`, purpose: "receipt", referenceId: orderId });
+  const lang = documentLang(ctx, o.location_id);
+  const body = fillText(docTexts(lang).receiptSms, { number: o.receipt_number ?? "", amount: formatMoneyIn(lang, o.total), url });
+  return queueMessage(ctx, { channel: "sms", recipient: phone, body, purpose: "receipt", referenceId: orderId });
 }
