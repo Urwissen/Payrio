@@ -35,6 +35,9 @@ import { Absences, HaccpLog, LiveLabour, StaffPlanner, TeamQuality } from "./pag
 import { TeamApp } from "./pages/team/TeamApp";
 import { Kiosk } from "./pages/Kiosk";
 import { RoleHome } from "./pages/RoleHome";
+import { Inbox } from "./pages/channels/Inbox";
+import { WebChat } from "./pages/channels/WebChat";
+import { SupplierOrder } from "./pages/channels/SupplierOrder";
 import { ReceiptFlow, Receiving, SupplierClaims } from "./pages/receiving/Receiving";
 import { LossPrevention } from "./pages/control/LossPrevention";
 import { CheckPage, MyChecks } from "./pages/control/Checks";
@@ -79,6 +82,8 @@ export function App() {
         <Route path="/t/:token" element={<QrOrder />} />
         <Route path="/shop/:locationId" element={<OnlineShop />} />
         <Route path="/book/:locationId" element={<BookTable />} />
+        <Route path="/chat/:locationId" element={<WebChat />} />
+        <Route path="/po/:token" element={<SupplierOrder />} />
         <Route path="/pay/simulate/:id" element={<PaySimulator />} />
         <Route path="/paid" element={<PaidPage />} />
         <Route path="/shop" element={<PaidPage />} />
@@ -120,6 +125,7 @@ export function App() {
         <Route path="/admin" element={<Protected><AdminLayout /></Protected>}>
           <Route index element={<Protected perm="reports.view"><Dashboard /></Protected>} />
           <Route path="reports" element={<Protected perm="reports.view"><Reports /></Protected>} />
+          <Route path="inbox" element={<Protected anyPerm={["reservations.manage", "purchasing.manage", "employees.manage"]}><Inbox /></Protected>} />
           <Route path="assistant" element={<Protected perm="reports.view"><Assistant /></Protected>} />
           <Route path="forecast" element={<Protected perm="reports.view"><ForecastPage /></Protected>} />
           <Route path="events" element={<Protected perm="reports.view"><EventsPage /></Protected>} />

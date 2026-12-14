@@ -19,6 +19,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Overview",
     items: [
       { to: "/admin", label: "Dashboard", perm: "reports.view" },
+      { to: "/admin/inbox", label: "Inbox (WhatsApp, Telegram, phone)", anyPerm: ["reservations.manage", "purchasing.manage", "employees.manage"] },
       { to: "/admin/reports", label: "Reports", perm: "reports.view" },
       { to: "/admin/saved-reports", label: "Saved & scheduled reports", perm: "reports.view" },
       { to: "/admin/accounting", label: "Accounting", anyPerm: ["reports.view", "accounting.export"] },

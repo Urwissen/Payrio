@@ -15,6 +15,8 @@ const vatId = z.number().int().min(1).max(7);
 const bool = z.boolean();
 const json = z.any();
 
+/** Select fields: an empty choice is stored as NULL. */
+const optEnum = <T extends readonly [string, ...string[]]>(values: T) => z.preprocess((v) => (v === "" ? null : v), z.enum(values).nullish());
 const obj = (shape: z.ZodRawShape) => z.object(shape) as unknown as ZodType<Row>;
 
 const notifyCatalog = (ctx: Ctx) => ctx.events.publish({ type: "catalog.updated" });
@@ -95,6 +97,8 @@ export const RESOURCES: CrudResource[] = [
       location_ids: z.array(z.string()).optional(), color: optStr, active: bool.optional(), language: z.enum(LANGUAGES).nullish(),
       positions: z.array(z.string()).optional(), contract_hours_week: z.number().min(0).max(60).nullish(),
       max_hours_week: z.number().min(0).max(60).nullish(), vacation_days_year: z.number().min(0).max(60).optional(),
+      // team notifications: Telegram (linked with a code), WhatsApp or SMS to the phone number, e-mail
+      notify_channel: optEnum(["telegram", "whatsapp", "sms", "email", "none"] as const), telegram_chat_id: optStr,
     }),
     beforeWrite: (_ctx, data) => {
       const { pin, password, ...rest } = data as Row & { pin?: string; password?: string };
@@ -201,6 +205,8 @@ export const RESOURCES: CrudResource[] = [
     schema: obj({
       name: str.min(1), contact_name: optStr, email: optStr, phone: optStr, street: optStr, zip: optStr, city: optStr, country: optStr,
       customer_number: optStr, vat_id: optStr, lead_time_days: z.number().int().optional(), min_order_value: cents.optional(), notes: optStr, active: bool.optional(),
+      // purchase orders over chat
+      whatsapp: optStr, telegram_chat_id: optStr, order_channel: optEnum(["whatsapp", "telegram", "email"] as const), language: optEnum(LANGUAGES),
     }),
   },
   {

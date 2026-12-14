@@ -30,6 +30,31 @@ export interface IntegrationSettings {
   shipping: { provider?: "manual" | "sendcloud" | "shipstation"; publicKey?: string; secretKey?: string; rates?: { name: string; price: number; freeFrom?: number; countries?: string[] }[] };
   storefront: { allowedOrigins?: string[]; locationId?: string; shopUrl?: string; abandonedCartHours?: number };
   reviews: { googleReviewUrl?: string; requestAfterHours?: number; enabled?: boolean };
+  /** WhatsApp Business Cloud API (Meta). Templates are needed to start a conversation (24 hour rule). */
+  whatsapp: { phoneNumberId?: string; accessToken?: string; appSecret?: string; verifyToken?: string; apiVersion?: string; orderTemplate?: string; notifyTemplate?: string; templateLanguage?: string };
+  /** Telegram bot (Bot API). Chats are linked to suppliers and staff with a start code. */
+  telegram: { botToken?: string; botUsername?: string; webhookSecret?: string };
+  /** Phone agent on a Twilio number (speech recognition + Claude). Uses the SMS account when no own credentials are set. */
+  voice: { enabled?: boolean; accountSid?: string; authToken?: string; number?: string; voice?: string; transferNumber?: string; greeting?: string; languages?: string[] };
+  /** AI replies on all channels: reservations, supplier replies and team notifications. */
+  channels: {
+    reservationAgent?: boolean;
+    supplierReplies?: boolean;
+    /** Locations the agent answers for; the first one is used when a channel has no location */
+    locationId?: string;
+    /** Share of seats kept free for walk-ins when the forecast expects a busy service (percent) */
+    walkInHoldPercent?: number;
+    /** Largest party the agent books on its own; bigger groups go to staff */
+    maxAgentPartySize?: number;
+    /** Order of channels when sending purchase orders to suppliers without an own preference */
+    supplierChannels?: ("whatsapp" | "telegram" | "email")[];
+    /** Team notifications: new AI reservations, supplier problems, conversations that need staff */
+    notifyTeam?: boolean;
+    /** Secret in the inbound e-mail webhook URL (Postmark, Mailgun, SendGrid inbound parse) */
+    inboundEmailKey?: string;
+    /** Extra knowledge for the agent: parking, dogs, menu notes, cancellation policy … */
+    houseInfo?: string;
+  };
 }
 
 export type IntegrationKey = keyof IntegrationSettings;
@@ -57,9 +82,13 @@ export const INTEGRATION_DEFAULTS: { [K in IntegrationKey]: IntegrationSettings[
   shipping: { provider: "manual", rates: [{ name: "Standard", price: 490, freeFrom: 5000 }] },
   storefront: { allowedOrigins: [], abandonedCartHours: 4 },
   reviews: { enabled: false, requestAfterHours: 3 },
+  whatsapp: { apiVersion: "v23.0", templateLanguage: "de" },
+  telegram: {},
+  voice: { enabled: false, voice: "Google.de-DE-Neural2-B", languages: ["de", "en", "ka"] },
+  channels: { reservationAgent: true, supplierReplies: true, walkInHoldPercent: 15, maxAgentPartySize: 10, supplierChannels: ["whatsapp", "telegram", "email"], notifyTeam: true },
 };
 
-const SECRET_FIELDS = new Set(["secretKey", "webhookSecret", "apiKey", "password", "authToken", "sp", "accessToken", "consumerSecret", "clientSecret"]);
+const SECRET_FIELDS = new Set(["secretKey", "webhookSecret", "apiKey", "password", "authToken", "sp", "accessToken", "consumerSecret", "clientSecret", "appSecret", "botToken", "inboundEmailKey"]);
 const MASK = "••••";
 
 export function getIntegration<K extends IntegrationKey>(db: Db, key: K): IntegrationSettings[K] {
@@ -85,6 +114,7 @@ export function isConfigured(db: Db, key: IntegrationKey): boolean {
     stripe: ["secretKey"], btcpay: ["url", "storeId", "apiKey"], coinbase: ["apiKey"], email: ["smtpHost", "from"], sms: ["accountSid", "authToken", "from"], sumup: ["apiKey", "merchantCode"],
     anthropic: ["apiKey"], rsge: ["su", "sp"], lexoffice: ["apiKey"], shopify: ["shop", "accessToken"], woocommerce: ["url", "consumerKey", "consumerSecret"],
     shopware: ["url", "clientId", "clientSecret"], meta: ["pixelId", "accessToken"], google_reserve: ["partnerId"],
+    whatsapp: ["phoneNumberId", "accessToken"], telegram: ["botToken"], voice: ["enabled"],
   };
   return (required[key] ?? []).every((f) => !!s[f]);
 }

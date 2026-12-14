@@ -47,13 +47,15 @@ export type RealtimeEvent =
   | { type: "task.due"; locationId: string; runId: string; name: string; employeeId?: string | null; category?: string }
   | { type: "schedule.updated"; locationId: string }
   | { type: "training.due"; employeeId: string; courseId: string; state: string }
-  | { type: "cost.alert"; productId: string; changePercent: number };
+  | { type: "cost.alert"; productId: string; changePercent: number }
+  | { type: "conversation.updated"; conversationId: string; purpose: string; status: string; locationId?: string };
 
 /** Business events for outgoing webhooks, platform callbacks and automations. */
 export type DomainEventName =
   | "order.created" | "order.paid" | "order.refunded" | "order.cancelled"
   | "product.updated" | "stock.changed" | "customer.created" | "reservation.created" | "reservation.updated"
   | "delivery.received" | "shipment.created" | "waybill.received" | "review.received"
+  | "purchase_order.confirmed" | "conversation.received"
   | "loss.alert" | "goods.received" | "control.completed";
 
 export interface DomainEvent {

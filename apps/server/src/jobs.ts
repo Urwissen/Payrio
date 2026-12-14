@@ -16,6 +16,9 @@ import { hygieneReminders } from "./services/quality.js";
 import { autoReorderJob } from "./services/reorder.js";
 import { trainingReminders } from "./services/training.js";
 import { deliverWebhooks } from "./services/webhooks.js";
+import { deliverChannelMessages } from "./services/channels.js";
+import "./services/supplier-orders.js";
+import "./services/reservation-agent.js";
 
 /**
  * Background jobs. One interval timer runs due jobs one after another; the last run of
@@ -31,6 +34,7 @@ interface Job {
 
 export const JOBS: Job[] = [
   { name: "outbox", everyMinutes: 1, run: (ctx) => deliverOutbox(ctx) },
+  { name: "channel_messages", everyMinutes: 1, run: (ctx) => deliverChannelMessages(ctx) },
   { name: "webhooks", everyMinutes: 1, run: (ctx) => deliverWebhooks(ctx) },
   { name: "online_payments_expiry", everyMinutes: 10, run: (ctx) => expireOnlinePayments(ctx) },
   { name: "reservation_reminders", everyMinutes: 15, run: (ctx) => sendReservationReminders(ctx) },

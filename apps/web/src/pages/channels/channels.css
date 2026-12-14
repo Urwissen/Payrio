@@ -1,0 +1,56 @@
+/* Inbox, website chat and supplier order page (mobile first) */
+.inbox { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+.inbox-list { display: flex; flex-direction: column; gap: 0.4rem; }
+.inbox-item { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.8rem; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); border: 2px solid transparent; cursor: pointer; text-align: left; width: 100%; }
+.inbox-item.active { border-color: var(--primary); }
+.inbox-item.attention { border-left: 4px solid var(--warning); }
+.inbox-item .who { font-weight: 600; display: flex; gap: 0.4rem; align-items: center; }
+.inbox-item .preview { color: var(--muted); font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.inbox-item .meta { margin-left: auto; text-align: right; font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.unread-dot { display: inline-block; min-width: 1.3rem; padding: 0 0.35rem; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.72rem; text-align: center; }
+.channel-icon { font-size: 1.15rem; line-height: 1.4; }
+.thread { display: flex; flex-direction: column; min-height: 60vh; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); }
+.thread-head { display: flex; gap: 0.5rem; align-items: center; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.thread-head .title { font-weight: 700; flex: 1; min-width: 8rem; }
+.thread-log { flex: 1; display: flex; flex-direction: column; gap: 0.45rem; padding: 0.9rem; overflow-y: auto; max-height: 62vh; }
+.msg { max-width: 85%; padding: 0.5rem 0.75rem; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.msg.in { align-self: flex-start; background: #eef0f4; border-bottom-left-radius: 4px; }
+.msg.out { align-self: flex-end; background: #dbeafe; border-bottom-right-radius: 4px; }
+.msg.out.s-ai { background: #ede9fe; }
+.msg.out.s-staff { background: var(--primary); color: #fff; }
+.thread-log > * { flex: none; }
+.msg.mine { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; border-bottom-left-radius: 14px; }
+.msg.theirs { align-self: flex-start; background: #ede9fe; border-bottom-left-radius: 4px; }
+.msg.theirs.staff { background: #dbeafe; }
+.msg .info { display: block; font-size: 0.7rem; opacity: 0.7; margin-top: 0.2rem; }
+.composer-row { display: flex; gap: 0.5rem; padding: 0.6rem; border-top: 1px solid var(--line); }
+.composer-row textarea { flex: 1; resize: none; min-height: 2.6rem; border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem 0.7rem; }
+.channel-grid { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+.channel-card { padding: 0.9rem; }
+.channel-card code { font-size: 0.78rem; word-break: break-all; }
+@media (min-width: 900px) {
+  .inbox { grid-template-columns: minmax(280px, 360px) 1fr; }
+  .channel-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 899px) {
+  .inbox.has-open .inbox-list { display: none; }
+  .inbox:not(.has-open) .thread { display: none; }
+}
+
+/* website chat (also inside the widget iframe) */
+.webchat { display: flex; flex-direction: column; height: 100dvh; max-width: 640px; margin: 0 auto; background: var(--bg); }
+.webchat header { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; background: var(--ink); color: #fff; }
+.webchat header h1 { font-size: 1.05rem; margin: 0; flex: 1; }
+.webchat .thread-log { max-height: none; }
+.webchat .suggest { display: flex; gap: 0.4rem; flex-wrap: wrap; padding: 0 0.9rem 0.5rem; }
+.webchat .suggest button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 0.35rem 0.75rem; cursor: pointer; font-size: 0.88rem; }
+
+/* supplier order page */
+.po-page { max-width: 720px; margin: 0 auto; padding: 1rem; }
+.po-line { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem 0.75rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); align-items: center; }
+.po-line .controls { grid-column: 1 / -1; display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.po-line .controls button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 0.3rem 0.7rem; cursor: pointer; }
+.po-line .controls button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.po-line input { width: 6rem; }
+.sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 0.75rem 0; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.sticky-actions .btn { flex: 1; min-height: 3rem; }

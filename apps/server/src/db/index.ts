@@ -63,6 +63,24 @@ const MIGRATION_COLUMNS: [string, string, string][] = [
   ["customers", "group_id", "TEXT"],
   ["customers", "buyer_reference", "TEXT"],
   ["customers", "invoice_email", "TEXT"],
+  // messaging channels: how a supplier receives orders and how staff get notifications
+  ["suppliers", "whatsapp", "TEXT"],
+  ["suppliers", "telegram_chat_id", "TEXT"],
+  ["suppliers", "order_channel", "TEXT"],
+  ["suppliers", "language", "TEXT"],
+  ["employees", "telegram_chat_id", "TEXT"],
+  ["employees", "notify_channel", "TEXT"],
+  // supplier confirmation of purchase orders (via chat reply or the supplier page)
+  ["purchase_orders", "sent_via", "TEXT"],
+  ["purchase_orders", "supplier_token", "TEXT"],
+  ["purchase_orders", "confirmation", "TEXT"],
+  ["purchase_orders", "confirmed_at", "TEXT"],
+  ["purchase_orders", "supplier_note", "TEXT"],
+  ["purchase_order_lines", "confirmed_quantity", "REAL"],
+  ["purchase_order_lines", "availability", "TEXT"],
+  // channel of reservations made by chat, phone agent or website widget
+  ["reservations", "channel", "TEXT"],
+  ["reservations", "conversation_id", "TEXT"],
   // goods receiving: storage temperature in °C checked on delivery (e.g. chilled 0–7, frozen max −18)
   ["products", "storage_temp_min", "REAL"],
   ["products", "storage_temp_max", "REAL"],
@@ -92,6 +110,7 @@ export class Db {
     this.raw.exec(readFileSync(join(here, "schema.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-planning.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-business.sql"), "utf8"));
+    this.raw.exec(readFileSync(join(here, "schema-channels.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-control.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-training.sql"), "utf8"));
     this.migrate();
