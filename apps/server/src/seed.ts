@@ -4,6 +4,8 @@ import { createContext, Ctx, loadConfig } from "./context.js";
 import { Row } from "./db/index.js";
 import { SoftwareTse } from "./fiscal/software-tse.js";
 import { moveStock } from "./services/inventory.js";
+import { generateWeek, publishWeek } from "./services/staff.js";
+import { weekStart } from "@payrio/core";
 
 /**
  * Demo data: one restaurant and one retail store with catalog, floor plan, staff and stock.
@@ -177,8 +179,122 @@ export function seed(ctx: Ctx) {
     db.insert("customers", { customer_number: "K000003", first_name: "Lena", last_name: "Fischer", phone: "0151 7654321", loyalty_points: 1200, lifetime_spend: 250_000, visit_count: 80 });
     db.run("UPDATE counters SET value = 3 WHERE name = 'customer'");
     db.run("INSERT OR REPLACE INTO counters (name, value) VALUES ('customer', 3)");
+
+    seedOperations(ctx, { bistro: bistro.id, store: store.id, roles, foodSupplier: foodSupplier.id, beef, bun, potato, burger, fries, mains, starters });
   });
+  // a published shift plan for the current week, generated from the forecast
+  const bistroId = db.get<{ id: string }>("SELECT id FROM locations WHERE name = 'Payrio Bistro'")!.id;
+  const monday = weekStart(new Date().toISOString().slice(0, 10));
+  generateWeek(ctx, bistroId, monday);
+  publishWeek(ctx, bistroId, monday);
   SoftwareTse.ensureDevice(db);
+}
+
+/**
+ * Demo data for cost control and team operations: recipes with a sub-recipe, supplier
+ * prices, staff with positions and availability, staffing rules and checklists for
+ * check-in, check-out, hand washing, HACCP temperatures, opening and closing.
+ */
+function seedOperations(ctx: Ctx, ids: { bistro: string; store: string; roles: Record<string, string>; foodSupplier: string; beef: string; bun: string; potato: string; burger: string; fries: string; mains: string; starters: string }) {
+  const { db } = ctx;
+  const p = (name: string) => db.get<{ id: string }>("SELECT id FROM products WHERE name = ?", name)!.id;
+  const ingredient = (name: string, unit: string, cost: number, reorderPoint: number, opening: number, packSize = 1) => {
+    const id = db.insert<{ id: string }>("products", { name, category_id: ids.mains, kind: "ingredient", unit, cost, track_stock: true, reorder_point: reorderPoint, available_online: false, default_supplier_id: ids.foodSupplier, vat_in_house: 2, vat_takeaway: 2 }).id;
+    db.run("INSERT INTO product_location_prices (product_id, location_id, price, available) VALUES (?, ?, 0, 0)", id, ids.store);
+    db.run("INSERT INTO supplier_products (supplier_id, product_id, cost, pack_size) VALUES (?, ?, ?, ?)", ids.foodSupplier, id, cost, packSize);
+    moveStock(ctx, { productId: id, locationId: ids.bistro, type: "receipt", quantity: opening, unitCost: cost, note: "Opening stock" });
+    return id;
+  };
+  const cheddar = ingredient("Cheddar (Scheibe)", "Stück", 18, 60, 150, 50);
+  const salad = ingredient("Eisbergsalat (kg)", "kg", 290, 2, 4, 1);
+  const tomatoes = ingredient("Tomaten (kg)", "kg", 320, 5, 12, 5);
+  const mayo = ingredient("Mayonnaise (kg)", "kg", 480, 2, 5, 5);
+  const ketchup = ingredient("Ketchup (kg)", "kg", 360, 2, 5, 5);
+  const oil = ingredient("Frittieröl (l)", "l", 260, 10, 20, 10);
+  for (const [id, pack] of [[ids.beef, 2.5], [ids.bun, 24], [ids.potato, 10]] as const) {
+    const cost = db.byId<{ cost: number }>("products", id)!.cost;
+    db.run("INSERT INTO supplier_products (supplier_id, product_id, cost, pack_size) VALUES (?, ?, ?, ?)", ids.foodSupplier, id, cost, pack);
+  }
+  // sub-recipe: house burger sauce, made in batches (not a stock item itself)
+  const sauce = db.insert<{ id: string }>("products", { name: "Burgersauce (kg, hausgemacht)", category_id: ids.mains, kind: "ingredient", unit: "kg", available_online: false, vat_in_house: 2, vat_takeaway: 2 }).id;
+  db.run("INSERT INTO product_location_prices (product_id, location_id, price, available) VALUES (?, ?, 0, 0)", sauce, ids.store);
+  const recipe = (productId: string, componentId: string, quantity: number, waste = 0) => db.insert("product_components", { product_id: productId, component_id: componentId, quantity, waste_percent: waste, kind: "recipe" });
+  recipe(sauce, mayo, 0.6);
+  recipe(sauce, ketchup, 0.4);
+  recipe(ids.burger, cheddar, 1);
+  recipe(ids.burger, salad, 0.03, 20);
+  recipe(ids.burger, tomatoes, 0.04, 10);
+  recipe(ids.burger, sauce, 0.03);
+  recipe(ids.fries, oil, 0.05);
+  recipe(p("Tomatensuppe"), tomatoes, 0.35, 10);
+  recipe(p("Bruschetta"), tomatoes, 0.12, 10);
+
+  // shelf life of perishables caps automatic orders (less spoilage)
+  for (const [id, days] of [[ids.beef, 3], [ids.bun, 4], [salad, 4], [tomatoes, 6], [ids.potato, 21]] as const) db.run("UPDATE products SET shelf_life_days = ? WHERE id = ?", days, id);
+  // a second, cheaper supplier for some items (price comparison on the order list)
+  const market = db.insert<{ id: string }>("suppliers", { name: "Großmarkt Abholung", lead_time_days: 1, min_order_value: 5000 }).id;
+  for (const [id, cost] of [[tomatoes, 280], [ketchup, 320], [cheddar, 16]] as const) db.run("INSERT INTO supplier_products (supplier_id, product_id, cost, pack_size) VALUES (?, ?, ?, 1)", market, id, cost);
+
+  db.setSetting("food_cost", { targetPercent: 30, alertThresholdPercent: 5 });
+  db.setSetting("reordering", { lookbackWeeks: 4, coverageDays: 2, safetyPercent: 20, autoRun: false, autoSend: false, runAt: "06:00", preferCheapest: false });
+
+  // staff: positions, contract hours and a few more people for the shift plan
+  const setEmp = (first: string, data: Row) => db.run(`UPDATE employees SET ${Object.keys(data).map((k) => `${k} = ?`).join(", ")} WHERE first_name = ?`, ...Object.values(data), first);
+  setEmp("Maria", { positions_json: JSON.stringify(["Service", "Bar"]), contract_hours_week: 40, max_hours_week: 48, vacation_days_year: 28 });
+  setEmp("Sam", { positions_json: JSON.stringify(["Service", "Bar"]), contract_hours_week: 30, max_hours_week: 40, vacation_days_year: 26, email: "sam@payrio.local" });
+  setEmp("Chris", { positions_json: JSON.stringify(["Küche"]), contract_hours_week: 40, max_hours_week: 48, vacation_days_year: 26 });
+  setEmp("Kim", { positions_json: JSON.stringify(["Kasse"]), contract_hours_week: 30, max_hours_week: 40, vacation_days_year: 26 });
+  const more: [string, string, string, string, string[], number, number][] = [
+    ["Lea", "Lindner", "server", "5555", ["Service"], 20, 1350],
+    ["Jonas", "Becker", "bartender", "6666", ["Bar", "Service"], 25, 1400],
+    ["Ayla", "Demir", "kitchen", "7777", ["Küche"], 35, 1550],
+    ["Noah", "Wolf", "kitchen", "8888", ["Küche"], 12, 1300],
+    ["Mia", "Krause", "server", "5678", ["Service"], 12, 1300],
+    ["Elif", "Kaya", "server", "4545", ["Service"], 25, 1350],
+    ["Paul", "Richter", "kitchen", "4747", ["Küche"], 30, 1500],
+  ];
+  for (const [first, last, role, pin, positions, hours, wage] of more) {
+    db.insert("employees", { first_name: first, last_name: last, role_id: ids.roles[role], pin_hash: hashSecret(pin), hourly_wage: wage, location_ids: [ids.bistro], positions, contract_hours_week: hours, max_hours_week: Math.max(hours + 8, 12), vacation_days_year: 24 });
+  }
+  const empId = (first: string) => db.get<{ id: string }>("SELECT id FROM employees WHERE first_name = ?", first)!.id;
+  // availability: students only evenings and weekends, Lea never on Mondays
+  for (const wd of [1, 2, 3, 4, 5]) db.insert("employee_availability", { employee_id: empId("Mia"), weekday: wd, start_time: "17:00", end_time: "23:59", kind: "available" });
+  db.insert("employee_availability", { employee_id: empId("Lea"), weekday: 1, kind: "unavailable", note: "Uni" });
+  db.insert("employee_availability", { employee_id: empId("Noah"), weekday: 0, kind: "unavailable" });
+
+  // checklists for quality and hygiene
+  const list = (name: string, data: Row) => db.insert("task_lists", { name, location_id: ids.bistro, active: true, ...data });
+  const item = (text: string, proof = "none", extra: Row = {}) => ({ id: crypto.randomUUID().slice(0, 8), text, proof, ...extra });
+  list("Schichtbeginn (Check-in)", {
+    run_on: "clock_in", category: "shift",
+    items: [
+      item("Ich bin gesund und frei von Symptomen ansteckender Krankheiten (IfSG § 42/43)", "signature", { hint: "Bei Durchfall, Erbrechen, Fieber oder infizierten Wunden: nicht arbeiten, Schichtleitung informieren." }),
+      item("Saubere Arbeitskleidung, Haare zusammengebunden, Schmuck abgelegt"),
+      item("Hände gewaschen und desinfiziert"),
+      item("Tagesinfos und Allergene der Tageskarte gelesen"),
+    ],
+  });
+  list("Schichtende (Check-out)", {
+    run_on: "clock_out", category: "shift", blocking: true,
+    items: [
+      item("Arbeitsplatz gereinigt und desinfiziert"),
+      item("Offene Lebensmittel abgedeckt, beschriftet und gekühlt"),
+      item("Übergabe an die nächste Schicht (Notiz)", "signature"),
+    ],
+  });
+  list("Händewaschen", { run_on: "interval", interval_minutes: 60, category: "hygiene", items: [item("Hände gewaschen und desinfiziert", "none", { hint: "30 Sekunden mit Seife, danach desinfizieren. Immer nach Pause, Toilette, rohem Fleisch und Müll." })] });
+  list("HACCP Temperaturen", {
+    category: "haccp", run_on: "schedule", schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: "10:30" },
+    items: [
+      item("Kühlraum", "number", { min: 0, max: 7, unit: "°C" }),
+      item("Tiefkühler", "number", { min: -25, max: -18, unit: "°C" }),
+      item("Kühlschrank Bar", "number", { min: 0, max: 7, unit: "°C" }),
+      item("Spülmaschine Nachspülen", "number", { min: 80, max: 95, unit: "°C" }),
+      item("Fritteuse Ölqualität (TPM)", "number", { min: 0, max: 24, unit: "%" }),
+    ],
+  });
+  list("Öffnung", { category: "opening", run_on: "schedule", schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: "10:45" }, items: [item("Gastraum und Toiletten kontrolliert"), item("Mise en place vollständig"), item("Kasse und Kartenterminal geprüft"), item("Wareneingang kontrolliert (Temperatur, MHD)", "photo")] });
+  list("Schließung", { category: "closing", run_on: "schedule", schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: "22:30" }, items: [item("Küche gereinigt (Reinigungsplan)"), item("Kühlraum Temperatur", "number", { min: 0, max: 7, unit: "°C" }), item("Müll entsorgt"), item("Fenster, Türen, Herd und Fritteuse aus", "signature")] });
 }
 
 // CLI: `pnpm seed` resets nothing, only seeds an empty database

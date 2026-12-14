@@ -302,7 +302,8 @@ export function registerBackofficeRoutes(app: FastifyInstance, ctx: Ctx) {
     const u = user(req);
     const employeeId = b.employeeId ?? u.sub;
     if (employeeId !== u.sub && !u.perms.includes("timeclock.manage")) throw badRequest("You can only clock yourself in or out");
-    return timeclock.clock(ctx, employeeId, b.action, u.loc, b.declaredTips);
+    // a manager clocking out someone else is not stopped by that person's check-out checklist
+    return timeclock.clock(ctx, employeeId, b.action, u.loc, b.declaredTips, { skipChecklists: employeeId !== u.sub });
   });
   app.get("/api/timeclock/current", async (req) => ({ entry: timeclock.currentEntry(ctx, user(req).sub) ?? null }));
   app.get("/api/timeclock/sheet", perm("timeclock.manage"), async (req) => {

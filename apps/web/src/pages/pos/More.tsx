@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, clearConflicts, flushQueue, getConflicts, getQueue } from "../../api";
+import { api, ApiError, clearConflicts, flushQueue, getConflicts, getQueue } from "../../api";
+import { ChecklistSheet } from "../team/Checklist";
+import { WasteDialog } from "../team/TeamApp";
 import { AmountPad, Field, Kpi, Modal, useToast } from "../../components/ui";
 import { useApi } from "../../hooks";
 import { dateTime, money } from "../../format";
@@ -22,7 +24,17 @@ export function PosMore() {
   const queue = getQueue();
   const conflicts = getConflicts();
 
-  const clock = (action: string) => api.post("/api/timeclock", { action }).then(() => { notify(t("Saved")); void reloadEntry(); }).catch(fail);
+  const [sheet, setSheet] = useState<{ runId: string; then?: string } | null>(null);
+  const [waste, setWaste] = useState(false);
+  const clock = (action: string) =>
+    api.post<any>("/api/timeclock", { action })
+      .then((r) => { notify(t("Saved")); void reloadEntry(); if (action === "in" && r.checklists?.length) setSheet({ runId: r.checklists[0] }); })
+      .catch((e) => {
+        // check-out checklist (handover) must be done first
+        const list = e instanceof ApiError ? (e.details as { checklists?: { runId: string }[] } | undefined)?.checklists : undefined;
+        if (list?.length) setSheet({ runId: list[0].runId, then: action });
+        else fail(e);
+      });
   const current = entry?.entry;
   const onBreak = current?.breaks?.some((b: any) => !b.end);
 
@@ -37,10 +49,10 @@ export function PosMore() {
           <h2>{t("Time clock")}</h2>
           {current ? <p>{t("Clocked in since {time}", { time: dateTime(current.clock_in) })}</p> : <p className="muted">{t("Not clocked in")}</p>}
           <div className="row">
-            {!current && <button className="btn success" onClick={() => clock("in")}>{t("Clock in")}</button>}
+            {!current && <button className="btn success" onClick={() => clock("in")}>{t("Check in")}</button>}
             {current && !onBreak && <button className="btn" onClick={() => clock("break_start")}>{t("Start break")}</button>}
             {current && onBreak && <button className="btn" onClick={() => clock("break_end")}>{t("End break")}</button>}
-            {current && <button className="btn danger" onClick={() => clock("out")}>{t("Clock out")}</button>}
+            {current && <button className="btn danger" onClick={() => clock("out")}>{t("Check out")}</button>}
           </div>
         </div>
         <div className="panel stack">
@@ -62,6 +74,9 @@ export function PosMore() {
             <button className="btn" onClick={() => nav("/reservations")}>{t("Reservations")}</button>
             <button className="btn" onClick={() => nav("/pos/delivery")}>🛵 {t("Delivery platforms")}</button>
             <button className="btn" onClick={() => nav("/pos/tasks")}>☑ {t("Checklists")}</button>
+            <button className="btn" onClick={() => setWaste(true)}>🗑 {t("Log waste")}</button>
+            <button className="btn" onClick={() => nav("/team")}>📱 {t("Team app")}</button>
+            {regId && <button className="btn" onClick={() => nav("/kiosk")}>🙋 {t("Kiosk mode")}</button>}
             {regId && <button className="btn" onClick={() => window.open(`/display/${regId}`, "payrio-display", "popup")}>🖥 {t("Customer display")}</button>}
             {can("reports.view") && <button className="btn" onClick={() => nav("/admin")}>{t("Back office")}</button>}
             <button className="btn" onClick={() => nav("/setup")}>{t("Device setup")}</button>
@@ -96,6 +111,8 @@ export function PosMore() {
           </div>
         </>
       )}
+      {sheet && <ChecklistSheet runId={sheet.runId} onClose={() => setSheet(null)} onDone={() => { const then = sheet.then; setSheet(null); if (then) void clock(then); }} />}
+      {waste && <WasteDialog onClose={() => setWaste(false)} />}
       {cashDialog && <CashDialog type={cashDialog} onClose={() => setCashDialog(null)} onSubmit={(amount, reason) => api.post(`/api/registers/${regId}/cash`, { type: cashDialog, amount, reason }).then(() => { setCashDialog(null); notify(t("Saved")); void reloadX(); }).catch(fail)} />}
       {closing && x && <ClosingDialog expected={x.expectedCash} onClose={() => setClosing(false)} onSubmit={(countedCash, cashCount) => api.post(`/api/registers/${regId}/close`, { countedCash, cashCount }).then((z) => { setClosing(false); notify(t("Z report #{n} created. Difference: {d}", { n: z.z_number, d: money(z.difference) })); void reloadX(); }).catch(fail)} />}
     </div>

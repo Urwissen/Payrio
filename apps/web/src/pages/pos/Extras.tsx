@@ -7,6 +7,7 @@ import { useApi, useRealtime } from "../../hooks";
 import { dateTime, money, time } from "../../format";
 import { t } from "../../i18n";
 import { useSession } from "../../session";
+import { ChecklistSheet } from "../team/Checklist";
 
 export function QrImage({ value, size = 260 }: { value: string; size?: number }) {
   const [src, setSrc] = useState("");
@@ -276,55 +277,8 @@ export function TaskRuns() {
           {lists?.map((l) => <button key={l.id} className="btn" onClick={() => start(l.id)}>▶ {l.name}</button>)}
         </div>
       </div>
-      {open && <TaskRunDialog runId={open.id} onClose={() => { setOpen(null); void reload(); }} />}
+      {open && <ChecklistSheet runId={open.id} onClose={() => { setOpen(null); void reload(); }} />}
     </div>
   );
 }
 
-function TaskRunDialog({ runId, onClose }: { runId: string; onClose: () => void }) {
-  const { fail } = useToast();
-  const [run, setRun] = useState<any | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const load = () => api.get<any[]>(`/api/task-runs?status=`).then((rows) => setRun(rows.find((r) => r.id === runId) ?? null));
-  useEffect(() => void load(), [runId]);
-  if (!run) return null;
-  const items: { id: string; text: string; proof: string }[] = run.items ?? [];
-  const results: Record<string, unknown> = Object.fromEntries(((run.results ?? []) as { itemId: string; doneAt: string }[]).map((r) => [r.itemId, r.doneAt]));
-  const complete = (itemId: string, proof?: string | number | null) => api.post(`/api/task-runs/${runId}/items/${itemId}`, { proof: proof ?? null }).then(load).catch(fail);
-  const photo = (itemId: string, file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => void complete(itemId, String(reader.result));
-    reader.readAsDataURL(file);
-  };
-  return (
-    <Modal title={run.name} onClose={onClose}>
-      <div className="stack">
-        {items.map((i) => {
-          const done = results[i.id] != null;
-          return (
-            <div key={i.id} className="row" style={{ justifyContent: "space-between", opacity: done ? 0.6 : 1 }}>
-              <span>{done ? "✅" : "⬜"} {i.text}</span>
-              {!done && i.proof === "none" && <button className="btn" onClick={() => complete(i.id)}>{t("Done")}</button>}
-              {!done && i.proof === "number" && (
-                <span className="row">
-                  <input style={{ width: 90 }} inputMode="decimal" value={values[i.id] ?? ""} onChange={(e) => setValues({ ...values, [i.id]: e.target.value })} />
-                  <button className="btn" disabled={!values[i.id]} onClick={() => complete(i.id, Number(values[i.id].replace(",", ".")))}>{t("Save")}</button>
-                </span>
-              )}
-              {!done && i.proof === "signature" && (
-                <span className="row">
-                  <input style={{ width: 120 }} placeholder={t("Initials")} value={values[i.id] ?? ""} onChange={(e) => setValues({ ...values, [i.id]: e.target.value })} />
-                  <button className="btn" disabled={!values[i.id]} onClick={() => complete(i.id, values[i.id])}>{t("Sign")}</button>
-                </span>
-              )}
-              {!done && i.proof === "photo" && (
-                <label className="btn">📷 {t("Photo")}<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && photo(i.id, e.target.files[0])} /></label>
-              )}
-            </div>
-          );
-        })}
-        {run.status === "done" && <p className="success-text">✅ {t("Checklist completed")}</p>}
-      </div>
-    </Modal>
-  );
-}

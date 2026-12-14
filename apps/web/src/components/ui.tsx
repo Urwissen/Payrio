@@ -150,6 +150,7 @@ export function StatusBadge({ status }: { status: string }) {
   const color: Record<string, string> = {
     paid: "green", completed: "green", received: "green", ready: "green", active: "green", confirmed: "green", seated: "blue", sent: "blue", in_transit: "blue", ordered: "blue",
     open: "amber", draft: "amber", pending: "amber", parked: "amber", booked: "amber", partially_received: "amber", preparing: "blue", held: "amber",
+    approved: "green", done: "green", requested: "amber", offered: "amber", accepted: "blue", overdue: "red", rejected: "red", acknowledged: "green",
     cancelled: "red", refunded: "red", voided: "red", blocked: "red", no_show: "red", failed: "red", partially_refunded: "amber",
   };
   return <span className={`badge ${color[status] ?? ""}`}>{t(status)}</span>;

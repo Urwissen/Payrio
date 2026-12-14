@@ -97,15 +97,18 @@ CREATE TABLE IF NOT EXISTS time_entries (
 );
 CREATE INDEX IF NOT EXISTS idx_time_entries_employee ON time_entries(employee_id, clock_in);
 
+-- employee_id is NULL for open shifts that anyone qualified can take
 CREATE TABLE IF NOT EXISTS shifts (
   id TEXT PRIMARY KEY,
-  employee_id TEXT NOT NULL REFERENCES employees(id),
+  employee_id TEXT REFERENCES employees(id),
   location_id TEXT NOT NULL REFERENCES locations(id),
   starts_at TEXT NOT NULL,
   ends_at TEXT NOT NULL,
   position TEXT,
   note TEXT,
-  published INTEGER NOT NULL DEFAULT 0
+  published INTEGER NOT NULL DEFAULT 0,
+  break_minutes INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'manual'
 );
 
 -- Catalog ------------------------------------------------------------------
@@ -1071,4 +1074,80 @@ CREATE TABLE IF NOT EXISTS job_runs (
   name TEXT PRIMARY KEY,
   last_run_at TEXT,
   last_error TEXT
+);
+
+-- ---------------------------------------------------------------------------
+-- Cost control and team operations
+-- ---------------------------------------------------------------------------
+
+-- Purchase price changes of ingredients with the dishes they affect
+CREATE TABLE IF NOT EXISTS cost_alerts (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  old_cost INTEGER NOT NULL,
+  new_cost INTEGER NOT NULL,
+  change_percent REAL NOT NULL,
+  source TEXT,
+  -- [{ productId, name, price, oldCost, newCost, foodCostPercent, suggestedPrice }]
+  affected_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'acknowledged')),
+  acknowledged_by TEXT,
+  acknowledged_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_cost_alerts_status ON cost_alerts(status, created_at);
+
+-- Waste and shrinkage with a reason (also for dishes that are not stock items)
+CREATE TABLE IF NOT EXISTS waste_entries (
+  id TEXT PRIMARY KEY,
+  location_id TEXT NOT NULL REFERENCES locations(id),
+  product_id TEXT NOT NULL REFERENCES products(id),
+  quantity REAL NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('spoiled', 'expired', 'breakage', 'preparation', 'overproduction', 'returned', 'staff_meal', 'theft', 'other')),
+  value INTEGER NOT NULL DEFAULT 0,
+  note TEXT,
+  photo TEXT,
+  employee_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_waste_location ON waste_entries(location_id, created_at);
+
+-- Staff availability: weekly (weekday) or for a single date
+CREATE TABLE IF NOT EXISTS employee_availability (
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  weekday INTEGER CHECK (weekday BETWEEN 0 AND 6),
+  date TEXT,
+  start_time TEXT,
+  end_time TEXT,
+  kind TEXT NOT NULL DEFAULT 'available' CHECK (kind IN ('available', 'unavailable')),
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS leave_requests (
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'vacation' CHECK (kind IN ('vacation', 'sick', 'unpaid', 'training', 'other')),
+  starts_on TEXT NOT NULL,
+  ends_on TEXT NOT NULL,
+  days REAL,
+  status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'approved', 'rejected', 'cancelled')),
+  note TEXT,
+  decided_by TEXT,
+  decided_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Shift swaps: offered to a colleague (or anyone), accepted, approved by a manager
+CREATE TABLE IF NOT EXISTS shift_swaps (
+  id TEXT PRIMARY KEY,
+  shift_id TEXT NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+  from_employee_id TEXT NOT NULL REFERENCES employees(id),
+  to_employee_id TEXT REFERENCES employees(id),
+  status TEXT NOT NULL DEFAULT 'offered' CHECK (status IN ('offered', 'accepted', 'approved', 'rejected', 'cancelled')),
+  note TEXT,
+  decided_by TEXT,
+  decided_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );

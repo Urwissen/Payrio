@@ -1,6 +1,7 @@
 import { complianceWarnings, distributeTipPool, labourCost, workedMinutes } from "@payrio/core";
 import type { Ctx } from "../context.js";
 import { conflict, notFound } from "../errors.js";
+import { checkOutGate, onClockIn } from "./quality.js";
 
 interface Entry {
   id: string;
@@ -15,7 +16,11 @@ export function currentEntry(ctx: Ctx, employeeId: string) {
   return ctx.db.get<Entry>("SELECT * FROM time_entries WHERE employee_id = ? AND clock_out IS NULL ORDER BY clock_in DESC LIMIT 1", employeeId);
 }
 
-export function clock(ctx: Ctx, employeeId: string, action: "in" | "out" | "break_start" | "break_end", locationId?: string, declaredTips?: number) {
+/**
+ * Clock in, out and breaks. Clocking in starts the check-in checklists of the employee;
+ * clocking out needs the blocking check-out checklists to be done (unless `skipChecklists`).
+ */
+export function clock(ctx: Ctx, employeeId: string, action: "in" | "out" | "break_start" | "break_end", locationId?: string, declaredTips?: number, opts: { skipChecklists?: boolean } = {}) {
   const { db } = ctx;
   if (!db.byId("employees", employeeId)) throw notFound("employee");
   const now = new Date().toISOString();
@@ -23,9 +28,11 @@ export function clock(ctx: Ctx, employeeId: string, action: "in" | "out" | "brea
   switch (action) {
     case "in":
       if (open) throw conflict("Already clocked in");
-      return db.insert("time_entries", { employee_id: employeeId, location_id: locationId, clock_in: now });
+      const entry = db.insert<{ id: string }>("time_entries", { employee_id: employeeId, location_id: locationId, clock_in: now });
+      return { ...entry, checklists: onClockIn(ctx, employeeId, locationId, entry.id) };
     case "out": {
       if (!open) throw conflict("Not clocked in");
+      checkOutGate(ctx, employeeId, open as Entry & { location_id: string | null }, !opts.skipChecklists);
       const breaks = open.breaks.map((b) => (b.end ? b : { ...b, end: now }));
       return db.update("time_entries", open.id, { clock_out: now, breaks, declared_tips: declaredTips ?? open.declared_tips });
     }

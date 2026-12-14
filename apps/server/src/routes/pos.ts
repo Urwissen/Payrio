@@ -87,6 +87,8 @@ export function registerPosRoutes(app: FastifyInstance, ctx: Ctx) {
         id: z.uuid().optional(), locationId: z.string().optional(), registerId: z.string().nullish(), type: orderType.optional(), tableId: z.string().nullish(), guests: z.number().int().min(0).optional(),
         name: z.string().nullish(), customerId: z.string().nullish(), note: z.string().nullish(), reservationId: z.string().nullish(), pickupAt: z.string().nullish(),
         lines: z.array(lineInput).optional(),
+        // self-service kiosk and phone orders entered at the register
+        source: z.enum(["pos", "kiosk", "phone"]).optional(),
       }),
       req.body,
     );

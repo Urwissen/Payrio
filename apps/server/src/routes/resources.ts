@@ -5,6 +5,7 @@ import type { Ctx } from "../context.js";
 import { Row } from "../db/index.js";
 import { hashSecret } from "../auth.js";
 import { registerCrud, CrudResource } from "./crud.js";
+import { badRequest } from "../errors.js";
 
 const str = z.string().trim();
 const optStr = str.nullish();
@@ -89,6 +90,8 @@ export const RESOURCES: CrudResource[] = [
       role_id: str, pin: z.string().regex(/^\d{4,8}$/, "PIN must have 4-8 digits").optional(),
       password: z.string().min(8).optional(), hourly_wage: cents.optional(), tip_weight: z.number().min(0).optional(),
       location_ids: z.array(z.string()).optional(), color: optStr, active: bool.optional(),
+      positions: z.array(z.string()).optional(), contract_hours_week: z.number().min(0).max(60).nullish(),
+      max_hours_week: z.number().min(0).max(60).nullish(), vacation_days_year: z.number().min(0).max(60).optional(),
     }),
     beforeWrite: (_ctx, data) => {
       const { pin, password, ...rest } = data as Row & { pin?: string; password?: string };
@@ -107,7 +110,13 @@ export const RESOURCES: CrudResource[] = [
     permission: "timeclock.manage",
     filters: ["employee_id", "location_id"],
     orderBy: "starts_at",
-    schema: obj({ employee_id: str, location_id: str, starts_at: str, ends_at: str, position: optStr, note: optStr, published: bool.optional() }),
+    schema: obj({ employee_id: optStr, location_id: str, starts_at: str, ends_at: str, position: optStr, note: optStr, published: bool.optional(), break_minutes: z.number().int().min(0).max(180).optional(), source: z.enum(["manual", "generated"]).optional() }),
+    beforeWrite: (_ctx, data, existing) => {
+      const starts = (data.starts_at ?? existing?.starts_at) as string | undefined;
+      const ends = (data.ends_at ?? existing?.ends_at) as string | undefined;
+      if (starts && ends && Date.parse(ends) <= Date.parse(starts)) throw badRequest("End must be after start");
+      return data;
+    },
   },
   {
     path: "categories",
@@ -140,7 +149,7 @@ export const RESOURCES: CrudResource[] = [
       open_price: bool.optional(), track_stock: bool.optional(), serial_tracking: bool.optional(),
       reorder_point: z.number().nullish(), reorder_quantity: z.number().nullish(), max_stock: z.number().nullish(),
       default_supplier_id: optStr, kitchen_station_id: optStr, default_course: z.number().int().nullish(),
-      prep_minutes: z.number().int().nullish(), color: optStr, image_url: optStr,
+      prep_minutes: z.number().int().nullish(), shelf_life_days: z.number().int().min(1).max(3650).nullish(), color: optStr, image_url: optStr,
       allergens: z.array(z.string()).optional(), attributes: z.record(z.string(), z.string()).optional(), tags: z.array(z.string()).optional(),
       available_online: bool.optional(), sold_out: bool.optional(), active: bool.optional(), sort: z.number().int().optional(),
     }),
