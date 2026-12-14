@@ -89,6 +89,7 @@ export const RESOURCES: CrudResource[] = [
       first_name: str.min(1), last_name: optStr, email: z.email().nullish(), phone: optStr,
       role_id: str, pin: z.string().regex(/^\d{4,8}$/, "PIN must have 4-8 digits").optional(),
       password: z.string().min(8).optional(), hourly_wage: cents.optional(), tip_weight: z.number().min(0).optional(),
+      personnel_number: optStr, commission_percent: z.number().min(0).max(100).optional(),
       location_ids: z.array(z.string()).optional(), color: optStr, active: bool.optional(),
       positions: z.array(z.string()).optional(), contract_hours_week: z.number().min(0).max(60).nullish(),
       max_hours_week: z.number().min(0).max(60).nullish(), vacation_days_year: z.number().min(0).max(60).optional(),
@@ -128,7 +129,7 @@ export const RESOURCES: CrudResource[] = [
     schema: obj({
       name: str.min(1), parent_id: optStr, color: optStr, sort: z.number().int().optional(),
       kitchen_station_id: optStr, default_course: z.number().int().nullish(),
-      visible_pos: bool.optional(), visible_online: bool.optional(),
+      visible_pos: bool.optional(), visible_online: bool.optional(), commission_percent: z.number().min(0).max(100).nullish(),
     }),
   },
   {
@@ -136,7 +137,7 @@ export const RESOURCES: CrudResource[] = [
     table: "products",
     permission: "catalog.manage",
     softDelete: true,
-    filters: ["category_id", "kind", "parent_id", "barcode", "sku", "default_supplier_id", "track_stock"],
+    filters: ["category_id", "kind", "parent_id", "barcode", "sku", "default_supplier_id", "track_stock", "is_deposit", "track_lots"],
     search: ["name", "sku", "barcode", "brand", "plu"],
     orderBy: "sort, name",
     onChange: notifyCatalog,
@@ -152,6 +153,8 @@ export const RESOURCES: CrudResource[] = [
       prep_minutes: z.number().int().nullish(), shelf_life_days: z.number().int().min(1).max(3650).nullish(), color: optStr, image_url: optStr,
       allergens: z.array(z.string()).optional(), attributes: z.record(z.string(), z.string()).optional(), tags: z.array(z.string()).optional(),
       available_online: bool.optional(), sold_out: bool.optional(), active: bool.optional(), sort: z.number().int().optional(),
+      min_age: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.union([z.literal(16), z.literal(18)]).nullable()).optional(), deposit_product_id: optStr, is_deposit: bool.optional(), track_lots: bool.optional(),
+      full_weight_g: z.number().positive().nullish(), empty_weight_g: z.number().min(0).nullish(), commission_percent: z.number().min(0).max(100).nullish(),
     }),
   },
   {
@@ -222,6 +225,14 @@ export const RESOURCES: CrudResource[] = [
     beforeWrite: (_ctx, data, existing) => (existing?.qr_token ? data : { ...data, qr_token: randomBytes(12).toString("base64url") }),
   },
   {
+    path: "customer-groups",
+    table: "customer_groups",
+    permission: "customers.manage",
+    softDelete: true,
+    orderBy: "name",
+    schema: obj({ name: str.min(1), discount_percent: z.number().min(0).max(100).optional(), payment_terms_days: z.number().int().min(0).max(120).nullish(), active: bool.optional() }),
+  },
+  {
     path: "customers",
     table: "customers",
     permission: "customers.manage",
@@ -231,6 +242,7 @@ export const RESOURCES: CrudResource[] = [
       first_name: optStr, last_name: optStr, company: optStr, email: optStr, phone: optStr, birthday: optStr,
       street: optStr, zip: optStr, city: optStr, country: optStr, vat_id: optStr, notes: optStr, allergies: optStr,
       tags: z.array(z.string()).optional(), credit_limit: cents.optional(), marketing_opt_in: bool.optional(),
+      group_id: optStr, buyer_reference: optStr, invoice_email: optStr,
     }),
     beforeWrite: (ctx, data, existing) => (existing ? data : { ...data, customer_number: `K${String(ctx.db.nextNumber("customer")).padStart(6, "0")}` }),
   },

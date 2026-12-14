@@ -85,6 +85,9 @@ export interface LineRow {
   serial_number: string | null;
   gift_card_code: string | null;
   sent_at: string | null;
+  /** item, deposit (Pfand) or deposit_return (Leergut) */
+  line_kind?: "item" | "deposit" | "deposit_return";
+  parent_line_id?: string | null;
 }
 
 export interface PaymentRow {
@@ -233,6 +236,8 @@ export interface AddLineInput {
   giftCardCode?: string | null;
   hold?: boolean;
   discount?: Discount | null;
+  /** Staff checked the guest's ID for a product with a minimum age */
+  ageVerified?: boolean;
 }
 
 interface ProductRow {
@@ -250,9 +255,20 @@ interface ProductRow {
   category_id: string | null;
   active: boolean;
   sold_out: boolean;
+  min_age: number | null;
+  deposit_product_id: string | null;
 }
 
-export function resolvePrice(db: Db, product: ProductRow, locationId: string, type: OrderType): Cents {
+export function resolvePrice(db: Db, product: ProductRow, locationId: string, type: OrderType, customerId?: string | null): Cents {
+  // customer group prices (wholesale, staff, ...) win over location and takeaway prices
+  if (customerId) {
+    const g = db.get<{ price: Cents }>(
+      "SELECT gp.price FROM customers c JOIN customer_group_prices gp ON gp.group_id = c.group_id JOIN customer_groups g ON g.id = c.group_id AND g.active = 1 WHERE c.id = ? AND gp.product_id = ?",
+      customerId,
+      product.id,
+    );
+    if (g) return g.price;
+  }
   const loc = db.get<{ price: Cents }>("SELECT price FROM product_location_prices WHERE product_id = ? AND location_id = ? AND available = 1", product.id, locationId);
   if ((type === "takeaway" || type === "delivery" || type === "online") && product.takeaway_price != null) return product.takeaway_price;
   return loc?.price ?? product.price;
@@ -275,8 +291,12 @@ export async function addLines(ctx: Ctx, orderId: string, items: AddLineInput[],
       if (product.sold_out) throw conflict(`${product.name} is sold out`);
       const quantity = item.quantity ?? 1;
       if (quantity <= 0) throw badRequest("Quantity must be positive");
+      if (product.min_age && !item.ageVerified) {
+        throw new HttpError(409, `${product.name}: age check required (${product.min_age}+)`, { code: "age_check_required", productId: product.id, minAge: product.min_age });
+      }
+      if (product.min_age) audit(ctx, user.sub, "age_verified", "order", orderId, { productId: product.id, minAge: product.min_age });
 
-      let unitPrice = resolvePrice(db, product, order.location_id, order.type);
+      let unitPrice = resolvePrice(db, product, order.location_id, order.type, order.customer_id);
       if (product.open_price || product.kind === "gift_card") {
         if (item.price == null || item.price <= 0) throw badRequest(`${product.name} needs a price`);
         unitPrice = item.price;
@@ -298,7 +318,7 @@ export async function addLines(ctx: Ctx, orderId: string, items: AddLineInput[],
       const category = product.category_id ? db.byId<{ kitchen_station_id: string | null; default_course: number | null }>("categories", product.category_id) : undefined;
       if (item.discount) checkOverride(db, user.perms, "pos.discount");
 
-      db.insert("order_lines", {
+      const inserted = db.insert<{ id: string }>("order_lines", {
         order_id: orderId,
         product_id: product.id,
         name: product.name,
@@ -317,8 +337,20 @@ export async function addLines(ctx: Ctx, orderId: string, items: AddLineInput[],
         // food cost at the time of sale, for margins and menu engineering
         unit_cost: unitCostWithModifiers(ctx, product.id, order.location_id, modifiers),
         created_by: user.sub,
+        age_verified: !!product.min_age,
         sort: ++sort,
       });
+      // container deposit (Pfand) follows the product; same VAT rate as the product
+      if (product.deposit_product_id) {
+        const dep = db.byId<{ id: string; name: string; price: Cents; active: boolean }>("products", product.deposit_product_id);
+        if (dep?.active) {
+          db.insert("order_lines", {
+            order_id: orderId, product_id: dep.id, name: dep.name, quantity, unit_price: dep.price, vat_id: vatFor(product, order.type),
+            modifiers: [], status: item.hold ? "held" : "pending", line_kind: "deposit", parent_line_id: inserted.id, seat: item.seat ?? null,
+            created_by: user.sub, sort: ++sort,
+          });
+        }
+      }
     }
     recalc(ctx, orderId);
   });
@@ -368,6 +400,7 @@ export function updateLine(ctx: Ctx, orderId: string, lineId: string, patch: { q
       discount: patch.discount,
       status: patch.hold === undefined || sent ? undefined : patch.hold ? "held" : "pending",
     });
+    if (patch.quantity != null) db.run("UPDATE order_lines SET quantity = ? WHERE parent_line_id = ? AND line_kind = 'deposit' AND status != 'voided'", patch.quantity, lineId);
     recalc(ctx, orderId);
   });
   const full = getOrder(ctx, orderId);
@@ -386,6 +419,7 @@ export function voidLine(ctx: Ctx, orderId: string, lineId: string, reason: stri
   const approver = sent ? checkOverride(db, user.perms, "pos.void", managerPin) : null;
   db.tx(() => {
     db.update("order_lines", lineId, { status: "voided", void_reason: reason, voided_by: approver ?? user.sub });
+    db.run("UPDATE order_lines SET status = 'voided', void_reason = ?, voided_by = ? WHERE parent_line_id = ? AND line_kind = 'deposit'", reason, approver ?? user.sub, lineId);
     recalc(ctx, orderId);
   });
   audit(ctx, user.sub, "void_line", "order_line", lineId, { reason, sent, approver, name: line.name, total: line.total });
@@ -484,9 +518,13 @@ export function recalc(ctx: Ctx, orderId: string) {
     voided: l.status === "voided",
     productId: l.product_id,
     categoryId: l.category_id,
+    noDiscount: (l.line_kind ?? "item") !== "item",
   }));
   // Gift card sales are excluded from promotions
-  const promoCandidates = inputs.filter((i) => !lines.find((l) => l.id === i.id)?.gift_card_code && i.vatId !== 5);
+  const promoCandidates = inputs.filter((i) => {
+    const l = lines.find((x) => x.id === i.id);
+    return !l?.gift_card_code && i.vatId !== 5 && (l?.line_kind ?? "item") === "item";
+  });
   const rules = db
     .all<{ rule: PromotionRule; location_ids: string[]; id: string; name: string }>("SELECT * FROM promotions WHERE active = 1")
     .filter((p) => !p.location_ids.length || p.location_ids.includes(order.location_id))
@@ -496,18 +534,22 @@ export function recalc(ctx: Ctx, orderId: string) {
   // Order level discount: explicit discount, else loyalty tier discount, plus redeemed points
   const base = priceOrder(inputs, { promotionDiscounts: promo.perLine });
   let orderDiscount: Cents = 0;
-  if (order.discount) orderDiscount += discountAmount(base.total, order.discount);
+  const discountableBase = base.lines.filter((l) => !l.noDiscount).reduce((s, l) => s + l.total, 0);
+  if (order.discount) orderDiscount += discountAmount(discountableBase, order.discount);
   else if (order.customer_id) {
     const cfg = db.getSetting<LoyaltyConfig>("loyalty", DEFAULT_LOYALTY);
     const c = db.byId<{ lifetime_spend: number }>("customers", order.customer_id);
     const tier = c && cfg.enabled ? tierFor(cfg, c.lifetime_spend) : undefined;
-    if (tier?.discountPercent) orderDiscount += discountAmount(base.total, { type: "percent", value: tier.discountPercent });
+    // customer group discount (e.g. staff 50 %, wholesale 10 %); the better of tier and group applies
+    const group = db.get<{ discount_percent: number }>("SELECT g.discount_percent FROM customers c JOIN customer_groups g ON g.id = c.group_id AND g.active = 1 WHERE c.id = ?", order.customer_id);
+    const percent = Math.max(tier?.discountPercent ?? 0, group?.discount_percent ?? 0);
+    if (percent) orderDiscount += discountAmount(discountableBase, { type: "percent", value: percent });
   }
   if (order.loyalty_points_redeemed) {
     const cfg = db.getSetting<LoyaltyConfig>("loyalty", DEFAULT_LOYALTY);
     orderDiscount += order.loyalty_points_redeemed * cfg.pointValue;
   }
-  orderDiscount = Math.min(orderDiscount, base.total);
+  orderDiscount = Math.min(orderDiscount, Math.max(0, discountableBase));
 
   const priced = priceOrder(inputs, {
     promotionDiscounts: promo.perLine,

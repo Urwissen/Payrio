@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { useSession } from "../../session";
 import { Product, useCatalog } from "./catalog";
 import { CustomerDialog, DraftLine, ItemDialog, PaymentDialog } from "./dialogs";
+import { AgeCheckDialog, DepositReturnDialog, OpenTabDialog, TabBanner } from "./BarTools";
 
 type Order = any;
 
@@ -22,6 +23,7 @@ const lineDraftPayload = (d: DraftLine) => ({
   serialNumber: d.serialNumber,
   giftCardCode: d.giftCardCode,
   hold: d.hold,
+  ageVerified: d.ageVerified,
 });
 
 /** Order entry for hospitality (table/quick service) and retail. */
@@ -41,7 +43,10 @@ export function OrderScreen() {
   const [search, setSearch] = useState("");
   const [itemDialog, setItemDialog] = useState<{ product: Product; initial?: Partial<DraftLine> } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<null | "pay" | "customer" | "discount" | "void" | "cancel" | "split" | "transfer" | "guests" | "loyalty" | "lineDiscount">(null);
+  const [dialog, setDialog] = useState<null | "pay" | "customer" | "discount" | "void" | "cancel" | "split" | "transfer" | "guests" | "loyalty" | "lineDiscount" | "tab" | "empties">(null);
+  // youth protection: highest age already checked for this sale, and the product waiting for the check
+  const [ageChecked, setAgeChecked] = useState(0);
+  const [ageCheck, setAgeCheck] = useState<{ product: Product; opts: { quantity?: number; price?: number; serialNumber?: string } } | null>(null);
   const [customer, setCustomer] = useState<any | null>(null);
   const [orderType, setOrderType] = useState<string>(params.get("type") ?? (params.get("table") ? "dine_in" : isRetail ? "retail" : "takeaway"));
   const tableId = params.get("table");
@@ -85,15 +90,16 @@ export function OrderScreen() {
     if (!catalog) return [];
     const q = search.trim().toLowerCase();
     return catalog.products.filter(
-      (p) => !p.parent_id && p.kind !== "ingredient" && (q ? p.name.toLowerCase().includes(q) || p.sku?.toLowerCase() === q || p.barcode === q : !category || p.category_id === category),
+      (p) => !p.parent_id && p.kind !== "ingredient" && !p.is_deposit && (q ? p.name.toLowerCase().includes(q) || p.sku?.toLowerCase() === q || p.barcode === q : !category || p.category_id === category),
     );
   }, [catalog, category, search]);
 
   const needsDialog = (p: Product) =>
     !!catalog && (p.open_price || p.kind === "gift_card" || p.serial_tracking || catalog.products.some((x) => x.parent_id === p.id) || catalog.productModifierGroups.some((g) => g.product_id === p.id));
 
-  const addProduct = (p: Product, opts: { quantity?: number; price?: number; serialNumber?: string } = {}) => {
+  const addProduct = (p: Product, opts: { quantity?: number; price?: number; serialNumber?: string } = {}, ageOk = false) => {
     if (p.sold_out) return notify(t("{name} is sold out", { name: p.name }));
+    if (p.min_age && p.min_age > ageChecked && !ageOk) return setAgeCheck({ product: p, opts });
     if (!opts.serialNumber && opts.price == null && opts.quantity == null && needsDialog(p)) return setItemDialog({ product: p });
     const vatId = orderType === "dine_in" ? p.vat_in_house : p.vat_takeaway;
     const unitPrice = opts.price ?? (orderType !== "dine_in" && p.takeaway_price != null ? p.takeaway_price : p.price);
@@ -105,6 +111,7 @@ export function OrderScreen() {
         {
           key: crypto.randomUUID(), productId: p.id, name: p.name, quantity: opts.quantity ?? 1, unitPrice, vatId, modifierIds: [], modifierNames: [], modifierTotal: 0,
           course: p.default_course ?? catalog?.categories.find((c) => c.id === p.category_id)?.default_course ?? null, price: opts.price, serialNumber: opts.serialNumber ?? null,
+          ageVerified: p.min_age ? true : undefined,
         },
       ];
     });
@@ -192,6 +199,7 @@ export function OrderScreen() {
     setOrder(null);
     setDrafts([]);
     setCustomer(null);
+    setAgeChecked(0);
     nav(isRetail ? "/pos" : tableId || o.table_id ? "/pos" : "/pos/quick", { replace: true });
     if (isRetail) {
       // stay on the sale screen for the next customer
@@ -338,6 +346,9 @@ export function OrderScreen() {
           </div>
         )}
 
+        {order?.tab_limit != null && order.status === "open" && (
+          <TabBanner orderId={order.id} total={order.total} onClosed={finishPayment} onReleased={() => load(order.id)} />
+        )}
         <div className="cart-totals">
           {order?.discount_total > 0 && <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">{t("Discounts")}</span><span>−{money(order.discount_total)}</span></div>}
           {order?.promotions?.map((p: any) => <div key={p.promotionId} className="row small muted" style={{ justifyContent: "space-between" }}><span>🏷 {p.name}</span><span>−{money(p.amount)}</span></div>)}
@@ -365,6 +376,13 @@ export function OrderScreen() {
                 <button className="btn" onClick={() => action(() => api.post(`/api/orders/${order.id}/print`, { kind: "bill" }), t("Bill printed"))}>🧾 {t("Bill")}</button>
               </>
             )}
+            {!isRetail && order?.tab_limit == null && <button className="btn" disabled={!device.registerId} onClick={async () => { const o = await commit(); if (o || !drafts.length) setDialog("tab"); }}>💳 {t("Tab")}</button>}
+            <button className="btn" onClick={() => setDialog("empties")}>♻ {t("Empties")}</button>
+            {order && order.total < 0 && order.paid > order.total && (
+              <button className="btn success" onClick={() => action(() => api.post(`/api/orders/${order.id}/payments`, { method: "cash", amount: order.total - order.paid }), t("Deposit paid out")).then((o) => o && finishPayment(o))}>
+                💶 {t("Pay out")} {money(order.paid - order.total)}
+              </button>
+            )}
             {order?.customer_id && <button className="btn" onClick={() => setDialog("loyalty")}>⭐ {t("Points")}</button>}
             {order && <button className="btn" onClick={() => setDialog("cancel")}>✕ {t("Cancel order")}</button>}
             {courses.length > 0 && courses.map((c) => <button key={c} className="btn" onClick={() => action(() => api.post(`/api/orders/${order.id}/fire/${c}`), t("Course fired"))}>🔥 {t("Course")} {c}</button>)}
@@ -384,7 +402,8 @@ export function OrderScreen() {
           orderType={orderType}
           initial={itemDialog.initial}
           onClose={() => setItemDialog(null)}
-          onAdd={(line) => {
+          onAdd={(added) => {
+            const line = catalog.products.find((p) => p.id === added.productId)?.min_age || itemDialog.product.min_age ? { ...added, ageVerified: true } : added;
             setDrafts((ds) => (itemDialog.initial?.key ? ds.map((d) => (d.key === itemDialog.initial!.key ? { ...line, key: d.key } : d)) : [...ds, line]));
             setItemDialog(null);
           }}
@@ -431,6 +450,47 @@ export function OrderScreen() {
             ))}
           </div>
         </Modal>
+      )}
+      {ageCheck && (
+        <AgeCheckDialog
+          name={ageCheck.product.name}
+          minAge={ageCheck.product.min_age!}
+          onClose={() => setAgeCheck(null)}
+          onConfirm={() => {
+            const { product, opts } = ageCheck;
+            setAgeChecked(Math.max(ageChecked, product.min_age!));
+            setAgeCheck(null);
+            // state updates are async, so bypass the check for this call
+            addProduct(product, opts, true);
+          }}
+        />
+      )}
+      {dialog === "tab" && (
+        <OpenTabDialog
+          order={order}
+          locationId={device.locationId!}
+          registerId={device.registerId}
+          onClose={() => setDialog(null)}
+          onDone={(tab) => {
+            setDialog(null);
+            setOrder(tab.order);
+            notify(t("Tab opened"));
+            if (!id) nav(`/pos/order/${tab.order.id}`, { replace: true });
+          }}
+        />
+      )}
+      {dialog === "empties" && (
+        <DepositReturnDialog
+          onClose={() => setDialog(null)}
+          onSubmit={async (items) => {
+            let o = await commit();
+            if (!o) o = await api.post("/api/orders", { type: orderType === "dine_in" && !tableId ? "takeaway" : orderType, tableId, registerId: device.registerId, locationId: device.locationId, customerId: customer?.id ?? null });
+            for (const it of items) o = await api.post(`/api/orders/${o.id}/deposit-returns`, it);
+            setOrder(o);
+            setDialog(null);
+            if (!id) nav(`/pos/order/${o.id}`, { replace: true });
+          }}
+        />
       )}
       {dialog === "loyalty" && order && <LoyaltyDialog order={order} onClose={() => setDialog(null)} onApply={(points) => action(() => api.post(`/api/orders/${order.id}/loyalty`, { points })).then(() => setDialog(null))} />}
     </div>

@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api";
 import { Field, Modal, StatusBadge, useToast } from "../../components/ui";
 import { SendReceiptDialog } from "./Extras";
+import { EntertainmentDialog, InvoiceDialog } from "./BarTools";
 import { useApi } from "../../hooks";
 import { dateTime, money, today } from "../../format";
 import { t } from "../../i18n";
@@ -73,6 +74,8 @@ export function OrderDetail() {
   }, [receiptData]);
   const [refund, setRefund] = useState(false);
   const [sendReceipt, setSendReceipt] = useState(false);
+  const [invoice, setInvoice] = useState(false);
+  const [entertainment, setEntertainment] = useState(false);
   const { notify, fail } = useToast();
   if (!order) return null;
   return (
@@ -84,6 +87,8 @@ export function OrderDetail() {
         <div className="spacer" />
         <button className="btn" onClick={() => api.post(`/api/orders/${id}/print`, { kind: "receipt" }).then(() => notify(t("Receipt printed"))).catch(fail)}>🖨 {t("Reprint")}</button>
         {order.status !== "open" && <button className="btn" onClick={() => setSendReceipt(true)}>✉ {t("Send receipt")}</button>}
+        {order.status === "paid" && !order.refund_of && <button className="btn" onClick={() => setEntertainment(true)}>🍽 {t("Entertainment receipt")}</button>}
+        {["paid", "partially_refunded"].includes(order.status) && !order.refund_of && <button className="btn" onClick={() => setInvoice(true)}>📄 {t("Invoice")}</button>}
         {["paid", "partially_refunded"].includes(order.status) && !order.refund_of && <button className="btn danger" onClick={() => setRefund(true)}>↩ {t("Refund")}</button>}
       </div>
       <div className="grid cols-2">
@@ -108,6 +113,8 @@ export function OrderDetail() {
         </div>
       </div>
       {sendReceipt && <SendReceiptDialog order={order} onClose={() => setSendReceipt(false)} />}
+      {invoice && <InvoiceDialog order={order} onClose={() => setInvoice(false)} />}
+      {entertainment && <EntertainmentDialog orderId={order.id} onClose={() => setEntertainment(false)} />}
       {refund && <RefundDialog order={order} onClose={() => setRefund(false)} onDone={(r) => { setRefund(false); notify(t("Refund completed")); void reload(); nav(`/pos/orders/${r.id}`); }} />}
     </div>
   );

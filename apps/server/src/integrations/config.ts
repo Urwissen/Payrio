@@ -13,6 +13,9 @@ export interface IntegrationSettings {
   coinbase: { apiKey?: string; webhookSecret?: string };
   email: { smtpHost?: string; smtpPort?: number; secure?: boolean; user?: string; password?: string; from?: string };
   sms: { provider?: "twilio"; accountSid?: string; authToken?: string; from?: string };
+  sumup: { apiKey?: string; merchantCode?: string };
+  einvoice: { iban?: string; bic?: string; bankName?: string; contactName?: string; paymentTermsDays?: number; prefix?: string; profile?: "xrechnung" | "en16931" };
+  payroll: { consultantNumber?: string; clientNumber?: string; region?: string; wageTypes?: Partial<import("@payrio/core").WageTypes> };
   anthropic: { apiKey?: string };
   /** Open-Meteo weather for forecasts. Without an API key the free (non-commercial) endpoint is used. */
   weather: { apiKey?: string; enabled?: boolean };
@@ -38,6 +41,9 @@ export const INTEGRATION_DEFAULTS: { [K in IntegrationKey]: IntegrationSettings[
   coinbase: {},
   email: {},
   sms: {},
+  sumup: {},
+  einvoice: { paymentTermsDays: 14, prefix: "RE", profile: "xrechnung" },
+  payroll: { region: "DE-BE" },
   anthropic: {},
   weather: { enabled: true },
   rsge: { pollDays: 3, autoBookIncoming: false },
@@ -76,7 +82,7 @@ export function saveIntegration<K extends IntegrationKey>(db: Db, key: K, value:
 export function isConfigured(db: Db, key: IntegrationKey): boolean {
   const s = getIntegration(db, key) as Record<string, unknown>;
   const required: Partial<Record<IntegrationKey, string[]>> = {
-    stripe: ["secretKey"], btcpay: ["url", "storeId", "apiKey"], coinbase: ["apiKey"], email: ["smtpHost", "from"], sms: ["accountSid", "authToken", "from"],
+    stripe: ["secretKey"], btcpay: ["url", "storeId", "apiKey"], coinbase: ["apiKey"], email: ["smtpHost", "from"], sms: ["accountSid", "authToken", "from"], sumup: ["apiKey", "merchantCode"],
     anthropic: ["apiKey"], rsge: ["su", "sp"], lexoffice: ["apiKey"], shopify: ["shop", "accessToken"], woocommerce: ["url", "consumerKey", "consumerSecret"],
     shopware: ["url", "clientId", "clientSecret"], meta: ["pixelId", "accessToken"], google_reserve: ["partnerId"],
   };

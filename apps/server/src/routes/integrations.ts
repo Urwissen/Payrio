@@ -4,7 +4,8 @@ import { barcodeSvg, escapeXml, formatMoney, xlsxFiles } from "@payrio/core";
 import { requirePermission } from "../auth.js";
 import type { Ctx } from "../context.js";
 import { badRequest, HttpError, notFound } from "../errors.js";
-import { answerAnalyticsQuestion, extractSupplierDocument } from "../integrations/ai.js";
+import { answerAnalyticsQuestion, extractSupplierDocument, SupplierDocument } from "../integrations/ai.js";
+import { extractXmlFromPdf, isEInvoiceXml, parseEInvoiceXml } from "../integrations/einvoice-import.js";
 import { getIntegration, INTEGRATION_DEFAULTS, IntegrationKey, isConfigured, maskSecrets, saveIntegration } from "../integrations/config.js";
 import { ADAPTERS, Platform } from "../integrations/delivery.js";
 import { IntegrationError } from "../integrations/http.js";
@@ -240,7 +241,13 @@ export function registerIntegrationRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = body(z.object({ fileName: z.string().max(200), mediaType: z.string(), base64: z.string().min(10).max(14_000_000), supplierId: z.string().nullish() }), req.body);
     const row = db.insert<{ id: string }>("document_imports", { file_name: b.fileName, media_type: b.mediaType, supplier_id: b.supplierId ?? null, employee_id: user(req).sub });
     try {
-      const doc = await extractSupplierDocument(db, { base64: b.base64, mediaType: b.mediaType });
+      // E-invoices (XRechnung, ZUGFeRD/Factur-X, UBL) are read directly; other documents with Claude
+      const bytes = Buffer.from(b.base64, "base64");
+      const xml = /xml/i.test(b.mediaType) || /\.xml$/i.test(b.fileName) ? bytes.toString("utf8") : /pdf/i.test(b.mediaType) ? extractXmlFromPdf(bytes) : null;
+      let doc: SupplierDocument;
+      if (xml && isEInvoiceXml(xml)) doc = parseEInvoiceXml(xml);
+      else if (/xml/i.test(b.mediaType)) throw badRequest("XML file is not an e-invoice (CII or UBL)");
+      else doc = await extractSupplierDocument(db, { base64: b.base64, mediaType: b.mediaType });
       const supplierId = b.supplierId ?? (doc.supplierVatId && db.get<{ id: string }>("SELECT id FROM suppliers WHERE vat_id = ?", doc.supplierVatId)?.id) ?? (doc.supplierName && db.get<{ id: string }>("SELECT id FROM suppliers WHERE lower(name) = lower(?)", doc.supplierName)?.id) ?? null;
       const extracted = { ...doc, lines: retail.matchDocumentLines(ctx, doc, supplierId) };
       return db.update("document_imports", row.id, { status: "extracted", extracted, supplier_id: supplierId });
@@ -250,7 +257,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, ctx: Ctx) {
     }
   });
   app.post("/api/document-imports/:id/apply", perm("purchasing.manage"), async (req) =>
-    retail.applyDocumentImport(ctx, param(req, "id"), body(z.object({ supplierId: z.string(), locationId: z.string(), lines: z.array(z.object({ productId: z.string(), quantity: z.number().positive(), unitCost: money.nullish() })).min(1) }), req.body), user(req).sub),
+    retail.applyDocumentImport(ctx, param(req, "id"), body(z.object({ supplierId: z.string(), locationId: z.string(), lines: z.array(z.object({ productId: z.string(), quantity: z.number().positive(), unitCost: money.nullish(), lotNumber: z.string().nullish(), bestBefore: z.string().nullish() })).min(1) }), req.body), user(req).sub),
   );
 
   // ------------------------------------------------------------ hospitality: tasks, Google feeds

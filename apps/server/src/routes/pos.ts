@@ -28,6 +28,7 @@ const lineInput = z.object({
   giftCardCode: z.string().nullish(),
   hold: z.boolean().optional(),
   discount: discount.nullish(),
+  ageVerified: z.boolean().optional(),
 });
 const paymentMethod = z.enum(["cash", "card", "gift_card", "house_account", "voucher", "mobile", "other"]);
 

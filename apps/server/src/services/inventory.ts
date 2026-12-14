@@ -2,6 +2,7 @@ import { countVariance, movingAverageCost, recipeConsumption, reorderSuggestion,
 import type { Ctx } from "../context.js";
 import { badRequest, conflict, notFound } from "../errors.js";
 import { checkCostChange } from "./foodcost.js";
+import { bookLots } from "./lots.js";
 
 export interface MoveInput {
   productId: string;
@@ -15,6 +16,11 @@ export interface MoveInput {
   note?: string;
   /** Waste reason (spoiled, breakage, …) */
   reason?: string;
+  /** Lot number and best-before date of received goods (products with lot tracking) */
+  lotNumber?: string | null;
+  bestBefore?: string | null;
+  /** The caller books the lots itself */
+  skipLots?: boolean;
 }
 
 /** Books a stock movement and updates the stock level (and average cost on receipts). */
@@ -32,6 +38,7 @@ export function moveStock(ctx: Ctx, m: MoveInput) {
       product_id: m.productId, location_id: m.locationId, type: m.type, quantity: delta, unit_cost: m.unitCost ?? level.avg_cost,
       reference_type: m.referenceType, reference_id: m.referenceId, employee_id: m.employeeId, note: m.note, reason: m.reason ?? null,
     });
+    bookLots(ctx, m, delta);
     ctx.events.domain("stock.changed", { productId: m.productId, locationId: m.locationId, onHand: level.on_hand + delta, type: m.type });
     return { onHand: level.on_hand + delta, avgCost: avg };
   });
@@ -136,7 +143,7 @@ export function autoReorder(ctx: Ctx, locationId: string, employeeId?: string) {
 export function getPurchaseOrder(ctx: Ctx, id: string) {
   const po = ctx.db.get<Record<string, unknown>>("SELECT po.*, s.name AS supplier_name, l.name AS location_name FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id JOIN locations l ON l.id = po.location_id WHERE po.id = ?", id);
   if (!po) throw notFound("purchase order");
-  const lines = ctx.db.all<{ quantity: number; unit_cost: number }>("SELECT pol.*, p.name, p.sku, p.barcode, p.serial_tracking FROM purchase_order_lines pol JOIN products p ON p.id = pol.product_id WHERE pol.purchase_order_id = ?", id);
+  const lines = ctx.db.all<{ quantity: number; unit_cost: number }>("SELECT pol.*, p.name, p.sku, p.barcode, p.serial_tracking, p.track_lots, p.shelf_life_days FROM purchase_order_lines pol JOIN products p ON p.id = pol.product_id WHERE pol.purchase_order_id = ?", id);
   return { ...po, lines, total: lines.reduce((a, l) => a + Math.round(l.quantity * l.unit_cost), 0) };
 }
 
@@ -150,7 +157,7 @@ export function setPurchaseOrderStatus(ctx: Ctx, id: string, status: "ordered" |
 }
 
 /** Goods receipt, possibly partial. Serial-tracked products need one serial per unit. */
-export function receivePurchaseOrder(ctx: Ctx, id: string, lines: { lineId: string; quantity: number; unitCost?: number; serials?: string[] }[], employeeId?: string) {
+export function receivePurchaseOrder(ctx: Ctx, id: string, lines: { lineId: string; quantity: number; unitCost?: number; serials?: string[]; lotNumber?: string | null; bestBefore?: string | null }[], employeeId?: string) {
   const { db } = ctx;
   return db.tx(() => {
     const po = db.byId<{ status: string; location_id: string; supplier_id: string }>("purchase_orders", id);
@@ -168,7 +175,7 @@ export function receivePurchaseOrder(ctx: Ctx, id: string, lines: { lineId: stri
         }
       }
       const cost = r.unitCost ?? line.unit_cost;
-      moveStock(ctx, { productId: line.product_id, locationId: po.location_id, type: "receipt", quantity: r.quantity, unitCost: cost, referenceType: "purchase_order", referenceId: id, employeeId });
+      moveStock(ctx, { productId: line.product_id, locationId: po.location_id, type: "receipt", quantity: r.quantity, unitCost: cost, referenceType: "purchase_order", referenceId: id, employeeId, lotNumber: r.lotNumber, bestBefore: r.bestBefore });
       db.run("UPDATE purchase_order_lines SET received_quantity = received_quantity + ?, unit_cost = ? WHERE id = ?", r.quantity, cost, r.lineId);
       db.run("INSERT INTO supplier_products (supplier_id, product_id, cost) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET cost = excluded.cost", po.supplier_id, line.product_id, cost);
       const before = db.byId<{ cost: number }>("products", line.product_id)!.cost;
@@ -259,7 +266,7 @@ export function getCount(ctx: Ctx, id: string) {
   const c = ctx.db.byId<Record<string, unknown>>("stock_counts", id);
   if (!c) throw notFound("stock count");
   const lines = ctx.db.all<{ product_id: string; expected: number; counted: number | null; avg_cost: number }>(
-    "SELECT scl.*, p.name, p.sku, p.barcode, p.unit, COALESCE(il.avg_cost, p.cost) AS avg_cost FROM stock_count_lines scl JOIN products p ON p.id = scl.product_id LEFT JOIN inventory_levels il ON il.product_id = p.id AND il.location_id = ? WHERE scl.count_id = ? ORDER BY p.name",
+    "SELECT scl.*, p.name, p.sku, p.barcode, p.unit, p.full_weight_g, p.empty_weight_g, COALESCE(il.avg_cost, p.cost) AS avg_cost FROM stock_count_lines scl JOIN products p ON p.id = scl.product_id LEFT JOIN inventory_levels il ON il.product_id = p.id AND il.location_id = ? WHERE scl.count_id = ? ORDER BY p.name",
     c.location_id,
     id,
   );

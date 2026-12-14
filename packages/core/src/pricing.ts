@@ -26,6 +26,8 @@ export interface PricedLineInput {
   /** Category, used by promotions */
   categoryId?: string | null;
   productId?: string | null;
+  /** Container deposits (Pfand): never discounted, no service charge */
+  noDiscount?: boolean;
 }
 
 export interface PricedLine extends PricedLineInput {
@@ -82,9 +84,10 @@ export function priceOrder(inputs: PricedLineInput[], opts: PriceOptions = {}): 
   });
 
   const afterLine = pre.map((l) => l.gross - l.lineDiscount - l.promotionDiscount);
-  const baseForOrderDiscount = sum(afterLine);
-  const orderDiscount = discountAmount(baseForOrderDiscount, opts.orderDiscount);
-  const shares = allocate(orderDiscount, afterLine.map((v) => Math.max(v, 0)));
+  const discountable = afterLine.map((v, i) => (pre[i].noDiscount ? 0 : v));
+  const baseForOrderDiscount = sum(discountable);
+  const orderDiscount = Math.max(0, Math.min(discountAmount(baseForOrderDiscount, opts.orderDiscount), baseForOrderDiscount));
+  const shares = orderDiscount ? allocate(orderDiscount, discountable.map((v) => Math.max(v, 0))) : discountable.map(() => 0);
 
   const lines: PricedLine[] = pre.map((l, i) => ({
     ...l,
@@ -93,8 +96,9 @@ export function priceOrder(inputs: PricedLineInput[], opts: PriceOptions = {}): 
   }));
 
   const goods = sum(lines.map((l) => l.total));
-  const serviceCharge = opts.serviceChargePercent ? percentOf(goods, opts.serviceChargePercent) : 0;
-  const serviceShares = allocate(serviceCharge, lines.map((l) => Math.max(l.total, 0)));
+  const serviceBase = sum(lines.map((l) => (l.noDiscount ? 0 : l.total)));
+  const serviceCharge = opts.serviceChargePercent ? percentOf(serviceBase, opts.serviceChargePercent) : 0;
+  const serviceShares = serviceCharge ? allocate(serviceCharge, lines.map((l) => (l.noDiscount ? 0 : Math.max(l.total, 0)))) : lines.map(() => 0);
 
   const taxes = taxBreakdown(lines.map((l, i) => ({ vatId: l.vatId, gross: l.total + (serviceShares[i] ?? 0) })));
   const subtotal = sum(lines.map((l) => l.gross));

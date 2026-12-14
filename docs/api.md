@@ -125,6 +125,7 @@ Each resource supports `GET /api/<resource>` (list, with resource filters such a
 
 | Method | Path |
 | --- | --- |
+| GET | `/api/public/locations/:id/pickup-board`, `/api/public/locations/:id/menu-board` |
 | GET | `/api/public/table/:token` |
 | POST | `/api/public/table/:token/order` |
 | POST | `/api/public/table/:token/call` |
@@ -228,6 +229,20 @@ Each resource supports `GET /api/<resource>` (list, with resource filters such a
 | GET | `/api/task-runs`; POST `/api/task-lists/:id/start`, `/api/task-runs/:id/items/:itemId` | Running and completing checklists |
 | GET | `/api/google-reserve/feeds` | Merchant, service and availability feeds for Reserve with Google |
 
+## Bar, invoices, lots and payroll
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET, POST | `/api/tabs`; GET `/api/tabs/:orderId`; POST `/api/tabs/:orderId/close`, `/release` | Bar tabs with card pre-authorisation |
+| GET | `/api/deposit-items`; POST `/api/orders/:id/deposit-returns` | Deposit items and empties returns |
+| POST | `/api/orders/:id/entertainment-receipt` | Print an entertainment receipt (Bewirtungsbeleg) |
+| GET, POST | `/api/invoices`; GET `/api/invoices/:id`, `/xml?profile=`, `/html`; POST `/api/orders/:id/invoice`, `/api/invoices/:id/credit`, `/pay`, `/send` | Invoices, credit notes and e-invoice XML |
+| GET | `/api/lots`, `/api/lots/trace?lot=`; POST `/api/lots/:id/write-off` | Lots and best-before dates |
+| POST | `/api/stock-counts/:id/weights` | Count open bottles by weight |
+| GET | `/api/payroll?month=`, `/api/payroll/export?month=&format=lodas\|csv` | Hours and premiums, payroll export |
+| GET | `/api/reports/commissions` | Sales commission per employee |
+| GET, PUT | `/api/customer-groups/:id/prices` | Group prices (groups themselves via CRUD `/api/customer-groups`) |
+
 ## Developer platform
 
 | Method | Path | Purpose |
@@ -270,4 +285,5 @@ Public REST API with an API key (`Authorization: Bearer pk_…` or `x-api-key`):
 | `/api/webhooks/payments/coinbase` | Coinbase Commerce (`X-CC-Webhook-Signature`) |
 | `/api/webhooks/delivery/:platform/:connectionId` | Wolt, Glovo, Bolt Food, Uber Eats, Lieferando |
 | `/api/webhooks/shops/:platform` | Shopify, WooCommerce, Shopware |
+| `/api/webhooks/terminals/sumup` | SumUp Cloud API (unsigned, checked against pending checkouts) |
 | `/api/google-reserve/v3/*` | Reserve with Google booking server (HTTP Basic) |

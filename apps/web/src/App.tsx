@@ -25,6 +25,8 @@ import { Accounting, DeliveryConnections, Developer, Integrations } from "./page
 import { AbandonedCarts, DocumentImports, Layaways, Quotes, ServiceOrders, Shipments, SpecialOrders, Subscriptions, SupplierReturns, Waybills } from "./pages/backoffice/Retail";
 import { Campaigns, Outbox, Reviews, Segments, TaskLists } from "./pages/backoffice/Marketing";
 import { Assistant } from "./pages/planning/Assistant";
+import { Commissions, CustomerGroups, Invoices, Lots, Payroll, Screens } from "./pages/backoffice/Business";
+import { MenuBoard, PickupBoard } from "./pages/public/Boards";
 import { ForecastPage } from "./pages/planning/Forecast";
 import { EventDetail, EventsPage } from "./pages/planning/Events";
 import { CountAnalysis, FoodCost, MenuEngineering, PrepList, Reorder, Waste } from "./pages/backoffice/CostControl";
@@ -69,6 +71,8 @@ export function App() {
         <Route path="/paid" element={<PaidPage />} />
         <Route path="/shop" element={<PaidPage />} />
         <Route path="/receipt/:id" element={<ReceiptPage />} />
+        <Route path="/board/:locationId" element={<PickupBoard />} />
+        <Route path="/menu-board/:locationId" element={<MenuBoard />} />
         <Route path="/review/:token" element={<ReviewPage />} />
         <Route path="/unsubscribe/:id" element={<UnsubscribePage />} />
         <Route path="/display/:registerId" element={<Protected><CustomerDisplay /></Protected>} />
@@ -101,6 +105,12 @@ export function App() {
           <Route path="forecast" element={<Protected perm="reports.view"><ForecastPage /></Protected>} />
           <Route path="events" element={<Protected perm="reports.view"><EventsPage /></Protected>} />
           <Route path="events/:id" element={<Protected perm="reports.view"><EventDetail /></Protected>} />
+          <Route path="invoices" element={<Protected perm="customers.manage"><Invoices /></Protected>} />
+          <Route path="lots" element={<Protected perm="inventory.manage"><Lots /></Protected>} />
+          <Route path="payroll" element={<Protected perm="timeclock.manage"><Payroll /></Protected>} />
+          <Route path="commissions" element={<Protected perm="reports.view"><Commissions /></Protected>} />
+          <Route path="customer-groups" element={<Protected perm="customers.manage"><CustomerGroups /></Protected>} />
+          <Route path="screens" element={<Protected perm="locations.manage"><Screens /></Protected>} />
           <Route path="saved-reports" element={<Protected perm="reports.view"><SavedReports /></Protected>} />
           <Route path="accounting" element={<Protected perm="reports.view"><Accounting /></Protected>} />
           <Route path="quotes" element={<Protected perm="pos.sell"><Quotes /></Protected>} />

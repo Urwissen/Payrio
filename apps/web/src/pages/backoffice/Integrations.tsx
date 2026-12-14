@@ -36,6 +36,18 @@ const INTEGRATIONS: { key: string; title: string; group: string; description: st
     fields: [{ key: "smtpHost", label: "SMTP host" }, { key: "smtpPort", label: "Port", kind: "number" }, { key: "secure", label: "TLS", kind: "bool" }, { key: "user", label: "User" }, { key: "password", label: "Password", kind: "secret" }, { key: "from", label: "Sender address" }],
   },
   {
+    key: "sumup", title: "SumUp (Solo card readers)", group: "Payments", description: "Card payments on SumUp Solo readers through the SumUp Cloud API. Choose the reader per register under Registers & terminals.",
+    fields: [{ key: "apiKey", label: "API key", kind: "secret" }, { key: "merchantCode", label: "Merchant code", hint: "/api/webhooks/terminals/sumup" }],
+  },
+  {
+    key: "einvoice", title: "E-invoices (XRechnung / ZUGFeRD)", group: "Accounting", description: "Bank details and terms for invoices to business customers. Invoices are issued as XRechnung (CII) and printable PDF.",
+    fields: [{ key: "iban", label: "IBAN" }, { key: "bic", label: "BIC" }, { key: "contactName", label: "Contact person" }, { key: "paymentTermsDays", label: "Payment terms (days)", kind: "number" }, { key: "prefix", label: "Number prefix" }, { key: "profile", label: "XML profile", kind: "select", options: ["xrechnung", "en16931"] }],
+  },
+  {
+    key: "payroll", title: "Payroll (DATEV LODAS)", group: "Accounting", description: "Hours, Sunday/holiday/night surcharges, leave and commission per month for the payroll office.",
+    fields: [{ key: "consultantNumber", label: "Consultant number" }, { key: "clientNumber", label: "Client number" }, { key: "region", label: "Federal state (holidays)", hint: "DE-BE, DE-BY, DE-NW …" }, { key: "wageTypes", label: "Wage types", kind: "json", hint: '{"hours":"100","night25":"200","sunday50":"202"}' }],
+  },
+  {
     key: "sms", title: "SMS (Twilio)", group: "Messaging", description: "SMS receipts, reservation reminders and campaigns.",
     fields: [{ key: "accountSid", label: "Account SID" }, { key: "authToken", label: "Auth token", kind: "secret" }, { key: "from", label: "Sender number" }],
   },

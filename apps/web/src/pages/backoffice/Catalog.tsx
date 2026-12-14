@@ -36,6 +36,13 @@ const PRODUCT_FIELDS: FieldDef[] = [
   { key: "open_price", label: t("Open price"), type: "bool" },
   { key: "available_online", label: t("Available online / QR"), type: "bool" },
   { key: "sold_out", label: t("Sold out"), type: "bool" },
+  { key: "min_age", label: t("Minimum age (youth protection)"), type: "select", options: [{ value: 16, label: "16+" }, { value: 18, label: "18+" }] },
+  { key: "deposit_product_id", label: t("Deposit (Pfand)"), type: "select", source: ["/api/products?is_deposit=true", "name"] },
+  { key: "is_deposit", label: t("Is a deposit item"), type: "bool" },
+  { key: "track_lots", label: t("Lots and best-before dates"), type: "bool" },
+  { key: "full_weight_g", label: t("Full bottle weight (g)"), type: "number" },
+  { key: "empty_weight_g", label: t("Empty bottle weight (g)"), type: "number" },
+  { key: "commission_percent", label: t("Sales commission %"), type: "number" },
 ];
 
 export function Products() {
@@ -209,6 +216,7 @@ export function Categories() {
         { key: "default_course", label: t("Default course"), type: "number" },
         { key: "visible_pos", label: t("Visible on POS"), type: "bool" },
         { key: "visible_online", label: t("Visible online"), type: "bool" },
+        { key: "commission_percent", label: t("Sales commission %"), type: "number" },
       ]}
       defaults={{ visible_pos: true, visible_online: true, sort: 0 }}
     />

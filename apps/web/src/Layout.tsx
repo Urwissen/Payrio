@@ -19,6 +19,16 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/reports", label: "Reports", perm: "reports.view" },
       { to: "/admin/saved-reports", label: "Saved & scheduled reports", perm: "reports.view" },
       { to: "/admin/accounting", label: "Accounting", perm: "reports.view" },
+      { to: "/admin/invoices", label: "Invoices (e-invoice)", perm: "customers.manage" },
+      { to: "/admin/commissions", label: "Sales commission", perm: "reports.view" },
+    ],
+  },
+  {
+    group: "Planning",
+    items: [
+      { to: "/admin/assistant", label: "✨ Assistant", perm: "reports.view" },
+      { to: "/admin/forecast", label: "Forecast & staffing", perm: "reports.view" },
+      { to: "/admin/events", label: "Events", perm: "reports.view" },
     ],
   },
   {
@@ -64,6 +74,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/stock-counts", label: "Stock counts", perm: "inventory.manage" },
       { to: "/admin/suppliers", label: "Suppliers", perm: "purchasing.manage" },
       { to: "/admin/serials", label: "Serial numbers", perm: "inventory.manage" },
+      { to: "/admin/lots", label: "Lots & best-before dates", perm: "inventory.manage" },
       { to: "/admin/supplier-returns", label: "Supplier returns", perm: "purchasing.manage" },
       { to: "/admin/document-imports", label: "Invoice & delivery note import", perm: "purchasing.manage" },
       { to: "/admin/waybills", label: "Waybills (RS.ge)", perm: "inventory.manage" },
@@ -84,6 +95,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Customers",
     items: [
       { to: "/admin/customers", label: "Customers", perm: "customers.manage" },
+      { to: "/admin/customer-groups", label: "Customer groups & prices", perm: "customers.manage" },
       { to: "/admin/gift-cards", label: "Gift cards", perm: "giftcards.manage" },
       { to: "/reservations", label: "Reservations", perm: "reservations.manage" },
     ],
@@ -106,6 +118,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/live-labour", label: "Live labour cost", perm: "reports.view" },
       { to: "/admin/absences", label: "Leave & swaps", perm: "timeclock.manage" },
       { to: "/admin/timesheets", label: "Timesheets & tips", perm: "timeclock.manage" },
+      { to: "/admin/payroll", label: "Payroll export", perm: "timeclock.manage" },
       { to: "/admin/shifts", label: "Shift list", perm: "timeclock.manage" },
       { to: "/admin/task-lists", label: "Checklists", perm: "employees.manage" },
       { to: "/admin/haccp", label: "HACCP log", perm: "reports.view" },
@@ -119,6 +132,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/registers", label: "Registers & terminals", perm: "locations.manage" },
       { to: "/admin/printers", label: "Printers & kitchen", perm: "locations.manage" },
       { to: "/admin/floors", label: "Floor plan & QR", perm: "locations.manage" },
+      { to: "/admin/screens", label: "Screens & signage", perm: "locations.manage" },
       { to: "/admin/fiscal", label: "Fiscal (TSE, DSFinV-K)", perm: "fiscal.manage" },
       { to: "/admin/settings", label: "Settings", perm: "settings.manage" },
       { to: "/admin/audit", label: "Audit log", perm: "settings.manage" },

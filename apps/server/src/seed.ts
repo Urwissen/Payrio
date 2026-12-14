@@ -181,6 +181,7 @@ export function seed(ctx: Ctx) {
     db.run("INSERT OR REPLACE INTO counters (name, value) VALUES ('customer', 3)");
 
     seedOperations(ctx, { bistro: bistro.id, store: store.id, roles, foodSupplier: foodSupplier.id, beef, bun, potato, burger, fries, mains, starters });
+    seedBusiness(ctx, { bistro: bistro.id, beer, softDrinks, foodSupplier: foodSupplier.id, barStation: bar.id });
   });
   // a published shift plan for the current week, generated from the forecast
   const bistroId = db.get<{ id: string }>("SELECT id FROM locations WHERE name = 'Payrio Bistro'")!.id;
@@ -301,4 +302,40 @@ function seedOperations(ctx: Ctx, ids: { bistro: string; store: string; roles: R
 if (import.meta.url === `file://${process.argv[1]}`) {
   const ctx = createContext(loadConfig());
   console.log(seedIfEmpty(ctx) ? "Demo data created." : "Database already contains data, nothing to do.");
+}
+
+/**
+ * Demo data for bar and business features: deposit items and bottled drinks with Pfand,
+ * age-restricted drinks, a spirit counted by bottle weight, lot-tracked fresh milk with
+ * best-before dates, customer groups with prices, personnel numbers and invoice details.
+ */
+function seedBusiness(ctx: Ctx, ids: { bistro: string; beer: string; softDrinks: string; foodSupplier: string; barStation: string }) {
+  const { db } = ctx;
+  const deposit = (name: string, price: number) => db.insert<{ id: string }>("products", { name, price, is_deposit: true, vat_in_house: 1, vat_takeaway: 1, available_online: false, kind: "service" }).id;
+  const bottleDeposit = deposit("Pfand Mehrwegflasche", 8);
+  deposit("Pfand Bierkasten", 150);
+  deposit("Pfand Mehrwegbecher", 100);
+  const drink = { vat_in_house: 1, vat_takeaway: 1, kitchen_station_id: ids.barStation };
+  db.insert("products", { name: "Helles 0,5l Flasche", category_id: ids.beer, price: 450, cost: 95, min_age: 16, deposit_product_id: bottleDeposit, ...drink });
+  db.insert("products", { name: "Gin Tonic", category_id: ids.beer, price: 950, cost: 210, min_age: 18, ...drink });
+  db.insert("products", { name: "Limonade 0,33l Flasche", category_id: ids.softDrinks, price: 380, cost: 55, deposit_product_id: bottleDeposit, ...drink });
+  // spirit bottle for the bar count by weight (0,7 l bottle: 1150 g full, 450 g empty)
+  const gin = db.insert<{ id: string }>("products", { name: "London Dry Gin 0,7l", kind: "ingredient", unit: "Flasche", price: 0, cost: 1890, track_stock: true, full_weight_g: 1150, empty_weight_g: 450, available_online: false });
+  moveStock(ctx, { productId: gin.id, locationId: ids.bistro, type: "receipt", quantity: 6, unitCost: 1890, note: "Opening stock" });
+  // fresh milk with lots and best-before dates
+  const milk = db.insert<{ id: string }>("products", { name: "Frischmilch 1l", kind: "ingredient", unit: "l", price: 0, cost: 119, track_stock: true, track_lots: true, shelf_life_days: 10, available_online: false, default_supplier_id: ids.foodSupplier });
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  moveStock(ctx, { productId: milk.id, locationId: ids.bistro, type: "receipt", quantity: 6, unitCost: 119, lotNumber: "L-4711", bestBefore: day(1), note: "Opening stock" });
+  moveStock(ctx, { productId: milk.id, locationId: ids.bistro, type: "receipt", quantity: 12, unitCost: 119, lotNumber: "L-4790", bestBefore: day(8), note: "Opening stock" });
+  // customer groups
+  const business = db.insert<{ id: string }>("customer_groups", { name: "Firmenkunden", discount_percent: 0, payment_terms_days: 14 });
+  db.insert("customer_groups", { name: "Personal", discount_percent: 50, payment_terms_days: 0 });
+  const espresso = db.get<{ id: string }>("SELECT id FROM products WHERE name = 'Espresso'");
+  if (espresso) db.run("INSERT INTO customer_group_prices (group_id, product_id, price) VALUES (?, ?, ?)", business.id, espresso.id, 220);
+  db.insert("customers", { customer_number: "K000004", company: "Eventagentur Nord GmbH", first_name: "Sara", last_name: "Nord", email: "buchhaltung@eventagentur-nord.example", street: "Hafenstraße 12", zip: "20457", city: "Hamburg", country: "DE", vat_id: "DE811111111", group_id: business.id, buyer_reference: "PO-2026-118", credit_limit: 500_000 });
+  db.run("INSERT OR REPLACE INTO counters (name, value) VALUES ('customer', 4)");
+  // personnel numbers for the payroll export, invoice settings
+  db.all<{ id: string }>("SELECT id FROM employees ORDER BY created_at, first_name").forEach((e, i) => db.run("UPDATE employees SET personnel_number = ? WHERE id = ?", String(1001 + i), e.id));
+  db.setSetting("company", { ...db.getSetting<Record<string, unknown>>("company", {}), email: "rechnung@payrio.example", phone: "030 1234567" });
+  db.setSetting("integration.einvoice", { iban: "DE02120300000000202051", bic: "BYLADEM1001", contactName: "Buchhaltung", paymentTermsDays: 14, prefix: "RE", profile: "xrechnung" });
 }

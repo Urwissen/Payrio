@@ -64,7 +64,7 @@ function TerminalSettings() {
     <div className="panel">
       <h2>{t("Card terminals")}</h2>
       <table className="data">
-        <thead><tr><th>{t("Register")}</th><th>{t("Type")}</th><th>{t("Host")}</th><th>{t("Port")}</th><th>{t("Password")}</th></tr></thead>
+        <thead><tr><th>{t("Register")}</th><th>{t("Type")}</th><th>{t("Host")}</th><th>{t("Port")}</th><th>{t("Password")}</th><th>{t("Reader ID")}</th></tr></thead>
         <tbody>
           {registers?.map((r) => {
             const c = cfg[r.id] ?? { type: "simulator" };
@@ -72,15 +72,17 @@ function TerminalSettings() {
             return (
               <tr key={r.id}>
                 <td>{r.name}</td>
-                <td><select value={c.type} onChange={(e) => set("type", e.target.value)}><option value="simulator">{t("Simulator")}</option><option value="external">{t("External (standalone)")}</option><option value="zvt">ZVT (TCP)</option></select></td>
+                <td><select value={c.type} onChange={(e) => set("type", e.target.value)}><option value="simulator">{t("Simulator")}</option><option value="external">{t("External (standalone)")}</option><option value="zvt">ZVT (TCP)</option><option value="sumup">SumUp Solo (Cloud)</option><option value="stripe">Stripe Terminal</option></select></td>
                 <td><input value={c.host ?? ""} onChange={(e) => set("host", e.target.value)} disabled={c.type !== "zvt"} /></td>
                 <td><input value={c.port ?? 20007} onChange={(e) => set("port", Number(e.target.value))} disabled={c.type !== "zvt"} style={{ width: 90 }} /></td>
                 <td><input value={c.password ?? "000000"} onChange={(e) => set("password", e.target.value)} disabled={c.type !== "zvt"} style={{ width: 90 }} /></td>
+                <td><input value={c.readerId ?? ""} onChange={(e) => set("readerId", e.target.value)} disabled={c.type !== "sumup" && c.type !== "stripe"} placeholder={c.type === "stripe" ? "tmr_…" : ""} /></td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      <p className="small muted">{t("Bar tabs pre-authorise the card on ZVT, Stripe Terminal and the simulator. SumUp needs the API key and merchant code under Integrations.")}</p>
       <button className="btn primary" style={{ marginTop: "0.5rem" }} onClick={() => api.put("/api/settings/terminals", cfg).then(() => { notify(t("Saved")); void reload(); }).catch(fail)}>{t("Save")}</button>
     </div>
   );
