@@ -28,7 +28,8 @@ export function requiredStaff(forecast: number[], rules: StaffingRule[], openHou
   for (let hour = 0; hour < 24; hour++) {
     if (!isOpen(hour, openHours)) continue;
     for (const r of rules) {
-      let required = r.revenuePerStaffHour > 0 ? Math.ceil((forecast[hour] ?? 0) / r.revenuePerStaffHour) : 0;
+      // an extra person is planned once at least half of their capacity is needed
+      let required = r.revenuePerStaffHour > 0 ? Math.round((forecast[hour] ?? 0) / r.revenuePerStaffHour) : 0;
       required = Math.max(required, r.min);
       if (r.max != null) required = Math.min(required, r.max);
       out.push({ hour, position: r.position, required });

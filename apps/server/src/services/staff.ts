@@ -47,9 +47,9 @@ export interface StaffingSettings {
 
 export const DEFAULT_STAFFING: StaffingSettings = {
   rules: [
-    { position: "Service", revenuePerStaffHour: 9000, min: 1, max: 6 },
-    { position: "Küche", revenuePerStaffHour: 14000, min: 1, max: 4 },
-    { position: "Bar", revenuePerStaffHour: 25000, min: 0, max: 2 },
+    { position: "Service", revenuePerStaffHour: 15000, min: 1, max: 6 },
+    { position: "Küche", revenuePerStaffHour: 20000, min: 1, max: 4 },
+    { position: "Bar", revenuePerStaffHour: 40000, min: 0, max: 2 },
   ],
   openFrom: 11,
   openTo: 23,
@@ -206,13 +206,19 @@ export function weekPlan(ctx: Ctx, locationId: string, weekStart: string) {
   const toIso = localHourIso(addDays(weekStart, 7), 0, tz);
   const shifts = shiftsBetween(ctx, fromIso, toIso, locationId);
   const around = shiftsBetween(ctx, localHourIso(addDays(weekStart, -2), 0, tz), localHourIso(addDays(weekStart, 9), 0, tz)).map(toPlanned);
-  const wage = (id: string | null) => employees.find((e) => e.id === id)?.hourlyWage ?? 0;
+  // open shifts are valued at the average wage of the position so the labour ratio is honest
+  const avgWage = (position: string | null) => {
+    const paid = employees.filter((e) => e.hourlyWage > 0 && (!position || e.positions.includes(position)));
+    const pool = paid.length ? paid : employees.filter((e) => e.hourlyWage > 0);
+    return pool.length ? Math.round(pool.reduce((a, e) => a + e.hourlyWage, 0) / pool.length) : 0;
+  };
+  const wage = (id: string | null, position: string | null = null) => (id ? employees.find((e) => e.id === id)?.hourlyWage ?? 0 : avgWage(position));
   const forecast = forecaster(ctx, locationId, weekStart);
   const days = [];
   for (let i = 0; i < 7; i++) {
     const date = addDays(weekStart, i);
     const d = dayPlan(ctx, locationId, date, forecast);
-    const cost = d.shifts.reduce((a, x) => a + shiftCost(toPlanned(x), wage(x.employee_id)), 0);
+    const cost = d.shifts.reduce((a, x) => a + shiftCost(toPlanned(x), wage(x.employee_id, x.position)), 0);
     days.push({
       date,
       forecastRevenue: d.forecastRevenue,
@@ -229,7 +235,7 @@ export function weekPlan(ctx: Ctx, locationId: string, weekStart: string) {
       ...x,
       employee_name: e?.name ?? null,
       hours: Math.round(shiftHours(toPlanned(x)) * 100) / 100,
-      cost: shiftCost(toPlanned(x), wage(x.employee_id)),
+      cost: shiftCost(toPlanned(x), wage(x.employee_id, x.position)),
       issues: e ? checkShift(toPlanned(x), e, around, tz) : [],
       swap: ctx.db.get("SELECT id, status, to_employee_id FROM shift_swaps WHERE shift_id = ? AND status IN ('offered', 'accepted')", x.id) ?? null,
     };

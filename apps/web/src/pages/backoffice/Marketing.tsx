@@ -150,31 +150,28 @@ export function TaskLists() {
         search={false}
         fields={[
           { key: "name", label: t("Name"), required: true, list: true },
+          { key: "category", label: t("Category"), type: "select", list: true, options: ["general", "opening", "closing", "haccp", "hygiene", "shift", "cleaning"].map((c) => ({ value: c, label: t(c) })) },
           { key: "location_id", label: t("Location"), type: "select", source: ["/api/locations", "name"], list: true },
-          { key: "role_id", label: t("Role"), type: "select", source: ["/api/roles", "name"] },
+          { key: "role_id", label: t("Role (empty = everyone)"), type: "select", source: ["/api/roles", "name"] },
           { key: "active", label: t("Active"), type: "bool", list: true },
         ]}
-        defaults={{ active: true, items: [], schedule: null }}
-        extraKeys={["items", "schedule"]}
+        defaults={{ active: true, items: [], schedule: null, run_on: "schedule", category: "general", blocking: false, interval_minutes: null }}
+        extraKeys={["items", "schedule", "run_on", "interval_minutes", "blocking"]}
         extraForm={(row, setRow) => {
-          const items = (row.items ?? []) as { id: string; text: string; proof: string }[];
+          const items = (row.items ?? []) as { id: string; text: string; proof: string; min?: number | null; max?: number | null; unit?: string | null; hint?: string | null }[];
           const setItems = (next: typeof items) => setRow({ ...row, items: next });
           const sched = row.schedule as { days: number[]; time: string } | null;
+          const runOn = row.run_on ?? "schedule";
+          const num = (v: string) => (v === "" ? null : Number(v.replace(",", ".")));
           return (
             <div className="stack" style={{ marginTop: "0.8rem" }}>
-              <h3>{t("Tasks")}</h3>
-              {items.map((it, i) => (
-                <div key={it.id} className="row">
-                  <input style={{ flex: 1 }} value={it.text} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
-                  <select value={it.proof} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, proof: e.target.value } : x)))}>
-                    {[["none", "Tick"], ["number", "Measured value"], ["signature", "Initials"], ["photo", "Photo"]].map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-                  </select>
-                  <button className="btn ghost" onClick={() => setItems(items.filter((_, j) => j !== i))}>🗑</button>
-                </div>
-              ))}
-              <button className="btn" onClick={() => setItems([...items, { id: crypto.randomUUID().slice(0, 8), text: "", proof: "none" }])}>+ {t("Task")}</button>
-              <label className="check"><input type="checkbox" checked={!!sched} onChange={(e) => setRow({ ...row, schedule: e.target.checked ? { days: [1, 2, 3, 4, 5, 6, 0], time: "09:00" } : null })} /> {t("Create automatically on a schedule")}</label>
-              {sched && (
+              <h3>{t("When")}</h3>
+              <div className="row">
+                {[["schedule", "On a schedule"], ["manual", "On demand"], ["clock_in", "At check-in"], ["clock_out", "At check-out"], ["interval", "Reminder during the shift"]].map(([v, l]) => (
+                  <button key={v} type="button" className={`btn ${runOn === v ? "primary" : ""}`} onClick={() => setRow({ ...row, run_on: v, schedule: v === "schedule" ? (sched ?? { days: [1, 2, 3, 4, 5, 6, 0], time: "09:00" }) : null, interval_minutes: v === "interval" ? (row.interval_minutes ?? 60) : null })}>{t(l)}</button>
+                ))}
+              </div>
+              {runOn === "schedule" && sched && (
                 <div className="row">
                   {WEEKDAYS.map((d, i) => (
                     <label key={d} className="check"><input type="checkbox" checked={sched.days.includes(i)} onChange={(e) => setRow({ ...row, schedule: { ...sched, days: e.target.checked ? [...sched.days, i] : sched.days.filter((x) => x !== i) } })} /> {t(d)}</label>
@@ -182,6 +179,29 @@ export function TaskLists() {
                   <input type="time" value={sched.time} onChange={(e) => setRow({ ...row, schedule: { ...sched, time: e.target.value } })} />
                 </div>
               )}
+              {runOn === "interval" && <label className="row">{t("Every")} <input type="number" style={{ width: 80 }} value={row.interval_minutes ?? 60} onChange={(e) => setRow({ ...row, interval_minutes: Number(e.target.value) })} /> {t("minutes for everyone on shift")}</label>}
+              {runOn === "clock_out" && <label className="check"><input type="checkbox" checked={!!row.blocking} onChange={(e) => setRow({ ...row, blocking: e.target.checked })} /> {t("Check-out only possible when done")}</label>}
+              <h3>{t("Tasks")}</h3>
+              {items.map((it, i) => (
+                <div key={it.id} className="stack" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
+                  <div className="row">
+                    <input style={{ flex: 1 }} value={it.text} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
+                    <select value={it.proof} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, proof: e.target.value } : x)))}>
+                      {[["none", "Tick"], ["number", "Measured value"], ["signature", "Initials"], ["photo", "Photo"]].map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                    </select>
+                    <button type="button" className="btn ghost" onClick={() => setItems(items.filter((_, j) => j !== i))}>🗑</button>
+                  </div>
+                  {it.proof === "number" && (
+                    <div className="row small">
+                      {t("Min")} <input style={{ width: 70 }} value={it.min ?? ""} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, min: num(e.target.value) } : x)))} />
+                      {t("Max")} <input style={{ width: 70 }} value={it.max ?? ""} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, max: num(e.target.value) } : x)))} />
+                      {t("Unit")} <input style={{ width: 60 }} value={it.unit ?? ""} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, unit: e.target.value || null } : x)))} />
+                    </div>
+                  )}
+                  <input className="small" placeholder={t("Instruction for the team (optional)")} value={it.hint ?? ""} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, hint: e.target.value || null } : x)))} />
+                </div>
+              ))}
+              <button type="button" className="btn" onClick={() => setItems([...items, { id: crypto.randomUUID().slice(0, 8), text: "", proof: "none" }])}>+ {t("Task")}</button>
             </div>
           );
         }}

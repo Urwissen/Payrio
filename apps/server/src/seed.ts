@@ -250,6 +250,8 @@ function seedOperations(ctx: Ctx, ids: { bistro: string; store: string; roles: R
     ["Ayla", "Demir", "kitchen", "7777", ["Küche"], 35, 1550],
     ["Noah", "Wolf", "kitchen", "8888", ["Küche"], 12, 1300],
     ["Mia", "Krause", "server", "5678", ["Service"], 12, 1300],
+    ["Elif", "Kaya", "server", "4545", ["Service"], 25, 1350],
+    ["Paul", "Richter", "kitchen", "4747", ["Küche"], 30, 1500],
   ];
   for (const [first, last, role, pin, positions, hours, wage] of more) {
     db.insert("employees", { first_name: first, last_name: last, role_id: ids.roles[role], pin_hash: hashSecret(pin), hourly_wage: wage, location_ids: [ids.bistro], positions, contract_hours_week: hours, max_hours_week: Math.max(hours + 8, 12), vacation_days_year: 24 });

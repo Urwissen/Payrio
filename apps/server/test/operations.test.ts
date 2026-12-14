@@ -168,7 +168,9 @@ describe("staff planner", () => {
     expect(decided.status).toBe("approved");
 
     // a future shift for Lea, offered to anyone, taken by Mia, approved by the manager
-    const start = new Date(Date.now() + 3 * 86_400_000);
+    // three weeks ahead (outside the generated plans) and never on Lea's free Monday
+    const start = new Date(Date.now() + 22 * 86_400_000);
+    if (start.getUTCDay() === 1) start.setUTCDate(start.getUTCDate() + 1);
     start.setUTCHours(17, 0, 0, 0);
     const shift = ok(await call<any>("POST", "/api/shifts", tokens.manager, { employee_id: me.employee.id, location_id: bistroId, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 4 * 3_600_000).toISOString(), position: "Service", published: true }));
     const offer = ok(await call<any>("POST", `/api/shifts/${shift.id}/offer`, tokens.lea, {}));
