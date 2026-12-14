@@ -199,5 +199,6 @@ Conventions:
 
 - [docs/architecture.md](docs/architecture.md): modules, data model, realtime, offline sync
 - [docs/fiscal.md](docs/fiscal.md): TSE, receipts, DSFinV-K, going live in Germany
+- [docs/planning.md](docs/planning.md): demand forecast, staffing and purchasing needs, event planning, AI business assistant
 - [docs/api.md](docs/api.md): REST API overview
 - [docs/integrations.md](docs/integrations.md): payments, Split Pay, crypto, delivery platforms, RS.ge, web shop, accounting, marketing, AI, webhooks

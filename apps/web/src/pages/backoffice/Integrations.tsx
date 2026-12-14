@@ -44,6 +44,10 @@ const INTEGRATIONS: { key: string; title: string; group: string; description: st
     fields: [{ key: "apiKey", label: "Anthropic API key", kind: "secret" }],
   },
   {
+    key: "weather", title: "Weather (Open-Meteo)", group: "General", description: "Weather forecast and history for the demand forecast. Commercial use needs an Open-Meteo API key.",
+    fields: [{ key: "enabled", label: "Active", kind: "bool" }, { key: "apiKey", label: "Open-Meteo API key", kind: "secret", hint: "optional" }],
+  },
+  {
     key: "rsge", title: "RS.ge waybills (Georgia)", group: "Georgia", description: "Imports incoming waybills and books stock, creates outgoing waybills.",
     fields: [{ key: "su", label: "Service user" }, { key: "sp", label: "Service password", kind: "secret" }, { key: "locationId", label: "Receiving location ID" }, { key: "pollDays", label: "Days to look back", kind: "number" }, { key: "autoBookIncoming", label: "Book incoming stock automatically", kind: "bool" }],
   },

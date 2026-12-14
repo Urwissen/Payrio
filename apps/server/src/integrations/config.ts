@@ -14,6 +14,8 @@ export interface IntegrationSettings {
   email: { smtpHost?: string; smtpPort?: number; secure?: boolean; user?: string; password?: string; from?: string };
   sms: { provider?: "twilio"; accountSid?: string; authToken?: string; from?: string };
   anthropic: { apiKey?: string };
+  /** Open-Meteo weather for forecasts. Without an API key the free (non-commercial) endpoint is used. */
+  weather: { apiKey?: string; enabled?: boolean };
   rsge: { su?: string; sp?: string; locationId?: string; autoBookIncoming?: boolean; pollDays?: number };
   google_reserve: { partnerId?: string; username?: string; password?: string; locationId?: string };
   datev: { consultantNumber?: string; clientNumber?: string; accountLength?: number; revenueAccounts?: Record<string, string>; cashAccount?: string; cardAccount?: string; tipAccount?: string };
@@ -37,6 +39,7 @@ export const INTEGRATION_DEFAULTS: { [K in IntegrationKey]: IntegrationSettings[
   email: {},
   sms: {},
   anthropic: {},
+  weather: { enabled: true },
   rsge: { pollDays: 3, autoBookIncoming: false },
   google_reserve: {},
   datev: { accountLength: 4, cashAccount: "1000", cardAccount: "1360", tipAccount: "1590", revenueAccounts: { "1": "8400", "2": "8300", "5": "8200", "6": "8120" } },

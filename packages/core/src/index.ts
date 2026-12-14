@@ -7,6 +7,8 @@ export * from "./giftcard.js";
 export * from "./barcode.js";
 export * from "./inventory.js";
 export * from "./timeclock.js";
+export * from "./holidays.js";
+export * from "./forecast.js";
 export * from "./rbac.js";
 export * from "./receipt.js";
 export * from "./sync.js";

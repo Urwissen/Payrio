@@ -1,5 +1,5 @@
-import { ReactNode } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ReactNode, useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { lang, setLang, t } from "./i18n";
 import { useOnline } from "./hooks";
 import { useSession } from "./session";
@@ -18,6 +18,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: "/admin/reports", label: "Reports", perm: "reports.view" },
       { to: "/admin/saved-reports", label: "Saved & scheduled reports", perm: "reports.view" },
       { to: "/admin/accounting", label: "Accounting", perm: "reports.view" },
+    ],
+  },
+  {
+    group: "Planning",
+    items: [
+      { to: "/admin/assistant", label: "✨ Assistant", perm: "reports.view" },
+      { to: "/admin/forecast", label: "Forecast & staffing", perm: "reports.view" },
+      { to: "/admin/events", label: "Events", perm: "reports.view" },
     ],
   },
   {
@@ -114,9 +122,19 @@ export function AdminLayout() {
   const { employee, logout, can } = useSession();
   const nav = useNavigate();
   const online = useOnline();
+  // mobile: the sidebar opens as a drawer from the top bar and closes on navigation
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => setMenuOpen(false), [pathname]);
   return (
     <div className="app">
-      <nav className="sidebar no-print">
+      <header className="mobile-bar no-print">
+        <button className="btn" onClick={() => setMenuOpen(true)} aria-label={t("Menu")}>☰</button>
+        <div className="brand">Pay<span>rio</span></div>
+        <div style={{ flex: 1 }} />
+        {can("reports.view") && <NavLink className="btn" to="/admin/assistant" aria-label={t("Assistant")}>✨</NavLink>}
+      </header>
+      <nav className={`sidebar no-print ${menuOpen ? "open" : ""}`} onClick={(e) => e.target === e.currentTarget && setMenuOpen(false)}>
         <div className="brand">Pay<span>rio</span></div>
         {can("pos.sell") && <NavLink to="/pos">🧾 {t("POS")}</NavLink>}
         {can("kitchen.view") && <NavLink to="/kds">🍳 {t("Kitchen display")}</NavLink>}
