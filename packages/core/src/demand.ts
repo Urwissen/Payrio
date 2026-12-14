@@ -1,5 +1,5 @@
 /**
- * Demand forecast for restaurants and bars.
+ * Demand forecast for restaurants and bars, with learned calendar, weather and event factors.
  *
  * The model is deliberately simple and explainable, so a manager can see why a day is
  * forecast high or low:
@@ -258,7 +258,7 @@ export interface StaffingRatios {
 
 export const DEFAULT_STAFFING: StaffingRatios = { guestsPerServer: 14, ordersPerBartender: 22, ordersPerCook: 16, minService: 1, minBar: 0, minKitchen: 1 };
 
-export interface HourNeed {
+export interface StaffHourNeed {
   hour: number;
   orders: number;
   guests: number;
@@ -272,7 +272,7 @@ export interface HourNeed {
  * Staff needed per hour from the hourly share of a day's orders and guests.
  * `shares` holds the fraction of the day's orders/guests per hour (summing to 1).
  */
-export function staffingNeeds(day: { orders: number; guests: number }, shares: { hour: number; orders: number; guests: number }[], r: StaffingRatios = DEFAULT_STAFFING): HourNeed[] {
+export function staffingNeeds(day: { orders: number; guests: number }, shares: { hour: number; orders: number; guests: number }[], r: StaffingRatios = DEFAULT_STAFFING): StaffHourNeed[] {
   return shares.map((s) => {
     const orders = day.orders * s.orders;
     const guests = day.guests * s.guests;

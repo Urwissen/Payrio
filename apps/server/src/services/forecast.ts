@@ -1,5 +1,5 @@
 import {
-  calendarBetween, CalendarDay, DayActual, DayForecast, DayTarget, DEFAULT_STAFFING, forecastDays, HourNeed, isSpecial, learnFactors, blendedFactor,
+  calendarBetween, CalendarDay, DayActual, DayForecast, DayTarget, DEFAULT_STAFFING, forecastDays, StaffHourNeed, isSpecial, learnFactors, blendedFactor,
   StaffingRatios, staffingNeeds, weatherTags,
 } from "@payrio/core";
 import type { Ctx } from "../context.js";
@@ -325,7 +325,7 @@ export async function forecastRange(ctx: Ctx, opts: { locationId: string; from?:
 export interface StaffingDay {
   date: string;
   forecast: { revenue: number; orders: number; guests: number };
-  hours: (HourNeed & { scheduled: number; gap: number })[];
+  hours: (StaffHourNeed & { scheduled: number; gap: number })[];
   peak: { hour: number; total: number } | null;
   staff_hours_needed: number;
   staff_hours_scheduled: number;
