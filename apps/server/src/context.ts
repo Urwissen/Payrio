@@ -39,6 +39,8 @@ export type RealtimeEvent =
   | { type: "table.call_waiter"; locationId: string; tableId: string; tableName: string; reason: string }
   | { type: "print.job"; jobId: string; printerId: string | null }
   | { type: "catalog.updated" }
+  | { type: "loss.alert"; locationId: string | null; alertId: string; severity: string }
+  | { type: "control.assigned"; locationId: string; checkId: string; assignedTo: string | null }
   | { type: "delivery.order"; locationId: string; orderId: string; platform: string; status: string }
   | { type: "payment.online"; locationId: string; orderId: string; amount: number; status: string }
   | { type: "display.update"; registerId: string; payload: unknown }
@@ -50,7 +52,8 @@ export type RealtimeEvent =
 export type DomainEventName =
   | "order.created" | "order.paid" | "order.refunded" | "order.cancelled"
   | "product.updated" | "stock.changed" | "customer.created" | "reservation.created" | "reservation.updated"
-  | "delivery.received" | "shipment.created" | "waybill.received" | "review.received";
+  | "delivery.received" | "shipment.created" | "waybill.received" | "review.received"
+  | "loss.alert" | "goods.received" | "control.completed";
 
 export interface DomainEvent {
   id: string;

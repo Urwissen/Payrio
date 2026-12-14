@@ -152,7 +152,7 @@ export function printKitchenTickets(ctx: Ctx, order: OrderRow, lines: LineRow[],
   }
 }
 
-function queueJob(ctx: Ctx, printerId: string | null, kind: string, bytes: Uint8Array, preview: string) {
+export function queueJob(ctx: Ctx, printerId: string | null, kind: string, bytes: Uint8Array, preview: string) {
   const job = ctx.db.insert<{ id: string }>("print_jobs", { printer_id: printerId, kind, payload_base64: Buffer.from(bytes).toString("base64"), text_preview: preview });
   ctx.events.publish({ type: "print.job", jobId: job.id, printerId });
   if (ctx.config.directPrint && printerId) void sendDirect(ctx, job.id, printerId, bytes);

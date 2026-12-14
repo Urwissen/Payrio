@@ -185,6 +185,7 @@ export function seed(ctx: Ctx) {
 
     seedOperations(ctx, { bistro: bistro.id, store: store.id, roles, foodSupplier: foodSupplier.id, beef, bun, potato, burger, fries, mains, starters });
     seedBusiness(ctx, { bistro: bistro.id, beer, softDrinks, foodSupplier: foodSupplier.id, barStation: bar.id });
+    seedControl(ctx, bistro.id);
   });
   // a published shift plan for the current week, generated from the forecast
   const bistroId = db.get<{ id: string }>("SELECT id FROM locations WHERE name = 'Payrio Bistro'")!.id;
@@ -341,4 +342,28 @@ function seedBusiness(ctx: Ctx, ids: { bistro: string; beer: string; softDrinks:
   db.all<{ id: string }>("SELECT id FROM employees ORDER BY created_at, first_name").forEach((e, i) => db.run("UPDATE employees SET personnel_number = ? WHERE id = ?", String(1001 + i), e.id));
   db.setSetting("company", { ...db.getSetting<Record<string, unknown>>("company", {}), email: "rechnung@payrio.example", phone: "030 1234567" });
   db.setSetting("integration.einvoice", { iban: "DE02120300000000202051", bic: "BYLADEM1001", contactName: "Buchhaltung", paymentTermsDays: 14, prefix: "RE", profile: "xrechnung" });
+}
+
+/**
+ * Demo data for goods receiving and loss prevention: storage temperatures checked on delivery,
+ * bottle and pour sizes for the bar reconciliation, and a drinks delivery expected today.
+ */
+function seedControl(ctx: Ctx, bistro: string) {
+  const { db } = ctx;
+  const chilled = ["Rinderhack (kg)", "Cheddar (Scheibe)", "Eisbergsalat (kg)", "Mayonnaise (kg)", "Frischmilch 1l"];
+  for (const name of chilled) db.run("UPDATE products SET storage_temp_min = 0, storage_temp_max = ? WHERE name = ?", name.startsWith("Rinderhack") ? 4 : 7, name);
+  db.run("UPDATE products SET bottle_ml = 700, pour_ml = 40, barcode = '5000289020701' WHERE name = 'London Dry Gin 0,7l'");
+  const supplier = db.insert<{ id: string }>("suppliers", { name: "Getränke Kontor", email: "auftrag@getraenke-kontor.example", lead_time_days: 2 });
+  const gin = db.get<{ id: string }>("SELECT id FROM products WHERE name = 'London Dry Gin 0,7l'")!.id;
+  const cream = db.insert<{ id: string }>("products", {
+    name: "Sahne 30 % 1l", kind: "ingredient", unit: "l", price: 0, cost: 349, track_stock: true, track_lots: true, shelf_life_days: 14, barcode: "4008452011005",
+    storage_temp_min: 0, storage_temp_max: 7, available_online: false, vat_in_house: 2, vat_takeaway: 2,
+  }).id;
+  db.run("INSERT INTO supplier_products (supplier_id, product_id, supplier_sku, cost, pack_size) VALUES (?, ?, 'GK-1001', 1890, 6), (?, ?, 'GK-2040', 349, 6)", supplier.id, gin, supplier.id, cream);
+  const number = `PO-${String(db.nextNumber("purchase_order")).padStart(5, "0")}`;
+  const po = db.insert<{ id: string }>("purchase_orders", {
+    number, supplier_id: supplier.id, location_id: bistro, status: "ordered", ordered_at: new Date().toISOString(), expected_at: new Date().toISOString().slice(0, 10), notes: "Demo delivery",
+  });
+  db.insert("purchase_order_lines", { purchase_order_id: po.id, product_id: gin, quantity: 6, unit_cost: 1890 });
+  db.insert("purchase_order_lines", { purchase_order_id: po.id, product_id: cream, quantity: 12, unit_cost: 349 });
 }

@@ -11,7 +11,7 @@ const BOOLEAN_COLUMNS = new Set([
   "active", "track_stock", "serial_tracking", "open_price", "available_online", "sold_out", "has_display",
   "training_mode", "reservable", "is_default", "requires_manager", "marketing_opt_in", "visible_pos",
   "visible_online", "published", "rush", "training", "certified", "available", "blocking",
-  "is_deposit", "track_lots", "age_verified",
+  "is_deposit", "track_lots", "age_verified", "blind", "checked", "booked",
 ]);
 
 /** Columns added after the first release: [table, column, definition]. */
@@ -62,6 +62,15 @@ const MIGRATION_COLUMNS: [string, string, string][] = [
   ["customers", "group_id", "TEXT"],
   ["customers", "buyer_reference", "TEXT"],
   ["customers", "invoice_email", "TEXT"],
+  // goods receiving: storage temperature in °C checked on delivery (e.g. chilled 0–7, frozen max −18)
+  ["products", "storage_temp_min", "REAL"],
+  ["products", "storage_temp_max", "REAL"],
+  // bar reconciliation: bottle and pour size to show missing stock in pours
+  ["products", "bottle_ml", "REAL"],
+  ["products", "pour_ml", "REAL"],
+  // tamper-evident audit trail: every row carries the hash of the previous one
+  ["audit_log", "prev_hash", "TEXT"],
+  ["audit_log", "hash", "TEXT"],
 ];
 
 export type Row = Record<string, unknown>;
@@ -82,6 +91,7 @@ export class Db {
     this.raw.exec(readFileSync(join(here, "schema.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-planning.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-business.sql"), "utf8"));
+    this.raw.exec(readFileSync(join(here, "schema-control.sql"), "utf8"));
     this.migrate();
   }
 
