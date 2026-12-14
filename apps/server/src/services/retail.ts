@@ -218,7 +218,7 @@ export function matchDocumentLines(ctx: Ctx, doc: SupplierDocument, supplierId?:
 }
 
 /** Books a reviewed document as purchase order + goods receipt. */
-export function applyDocumentImport(ctx: Ctx, id: string, data: { supplierId: string; locationId: string; lines: { productId: string; quantity: number; unitCost?: number | null }[] }, employeeId?: string) {
+export function applyDocumentImport(ctx: Ctx, id: string, data: { supplierId: string; locationId: string; lines: { productId: string; quantity: number; unitCost?: number | null; lotNumber?: string | null; bestBefore?: string | null }[] }, employeeId?: string) {
   const imp = ctx.db.byId<{ status: string }>("document_imports", id);
   if (!imp) throw notFound("document import");
   if (imp.status === "applied") throw conflict("Document was already booked");
@@ -226,7 +226,7 @@ export function applyDocumentImport(ctx: Ctx, id: string, data: { supplierId: st
   if (!lines.length) throw badRequest("No matched lines to book");
   return ctx.db.tx(() => {
     const po = createPurchaseOrder(ctx, { supplierId: data.supplierId, locationId: data.locationId, notes: `Imported document ${id}`, lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitCost: l.unitCost ?? undefined })) }, employeeId) as unknown as { id: string };
-    for (const l of lines) moveStock(ctx, { productId: l.productId, locationId: data.locationId, type: "receipt", quantity: l.quantity, unitCost: l.unitCost ?? undefined, referenceType: "purchase_order", referenceId: po.id, employeeId });
+    for (const l of lines) moveStock(ctx, { productId: l.productId, locationId: data.locationId, type: "receipt", quantity: l.quantity, unitCost: l.unitCost ?? undefined, referenceType: "purchase_order", referenceId: po.id, employeeId, lotNumber: l.lotNumber, bestBefore: l.bestBefore });
     ctx.db.run("UPDATE purchase_order_lines SET received_quantity = quantity WHERE purchase_order_id = ?", po.id);
     ctx.db.run("UPDATE purchase_orders SET status = 'received', received_at = ? WHERE id = ?", new Date().toISOString(), po.id);
     ctx.db.update("document_imports", id, { status: "applied", supplier_id: data.supplierId, location_id: data.locationId, purchase_order_id: po.id });

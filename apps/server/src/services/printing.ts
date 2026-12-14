@@ -1,7 +1,8 @@
 import { Socket } from "node:net";
-import { kitchenTicketToEscPos, ReceiptData, receiptToEscPos, renderReceiptText, VatId } from "@payrio/core";
+import { EntertainmentDetails, entertainmentReceiptLines, kitchenTicketToEscPos, ReceiptData, receiptToEscPos, renderReceiptText, VatId } from "@payrio/core";
 import type { Ctx } from "../context.js";
-import { notFound } from "../errors.js";
+import { badRequest, notFound } from "../errors.js";
+import { audit } from "./audit.js";
 import type { LineRow, OrderRow } from "./orders.js";
 
 const METHOD_LABELS: Record<string, string> = {
@@ -92,6 +93,33 @@ export function printReceipt(ctx: Ctx, orderId: string, opts: { openDrawer?: boo
   const data = buildReceiptData(ctx, orderId, opts.title);
   const width = printer?.width ?? 42;
   return queueJob(ctx, printerId, "receipt", receiptToEscPos(data, width, opts.openDrawer), renderReceiptText(data, width));
+}
+
+/**
+ * Receipt with the Bewirtungsbeleg form for business meals (guests deduct 70 % of the
+ * costs). Printed as a copy of the fiscal receipt with the form below.
+ */
+export function printEntertainmentReceipt(ctx: Ctx, orderId: string, details: EntertainmentDetails, opts: { printerId?: string } = {}) {
+  const { db } = ctx;
+  const order = db.byId<OrderRow>("orders", orderId);
+  if (!order) throw notFound("order");
+  if (order.status !== "paid") throw badRequest("The entertainment receipt is printed after payment");
+  const loc = db.byId<{ name: string; street: string | null; zip: string | null; city: string | null }>("locations", order.location_id)!;
+  const data = buildReceiptData(ctx, orderId, "Bewirtungsbeleg");
+  const fmt = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " EUR";
+  const form = entertainmentReceiptLines(
+    { ...details, date: details.date ?? new Date(order.closed_at ?? order.opened_at).toLocaleDateString("de-DE"), place: details.place ?? [loc.name, loc.street, `${loc.zip ?? ""} ${loc.city ?? ""}`.trim()].filter(Boolean).join(", ") },
+    fmt(order.total + order.tip),
+    order.tip ? fmt(order.tip) : undefined,
+  );
+  data.footer = [...form, "", ...(data.footer ?? [])];
+  const register = order.register_id ? db.byId<{ receipt_printer_id: string | null }>("registers", order.register_id) : undefined;
+  const printerId = opts.printerId ?? register?.receipt_printer_id ?? null;
+  const width = (printerId ? db.byId<{ width: number }>("printers", printerId)?.width : undefined) ?? 42;
+  audit(ctx, undefined, "entertainment_receipt", "order", orderId, { occasion: details.occasion });
+  const text = renderReceiptText(data, width);
+  queueJob(ctx, printerId, "receipt", receiptToEscPos(data, width), text);
+  return { text };
 }
 
 /** Interim bill ("Zwischenrechnung"), not a fiscal receipt. */

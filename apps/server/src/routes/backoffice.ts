@@ -182,7 +182,7 @@ export function registerBackofficeRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post("/api/purchase-orders/:id/send", purchasing, async (req) => inv.setPurchaseOrderStatus(ctx, param(req, "id"), "ordered"));
   app.post("/api/purchase-orders/:id/cancel", purchasing, async (req) => inv.setPurchaseOrderStatus(ctx, param(req, "id"), "cancelled"));
   app.post("/api/purchase-orders/:id/receive", purchasing, async (req) => {
-    const b = body(z.array(z.object({ lineId: z.string(), quantity: z.number().min(0), unitCost: z.number().int().optional(), serials: z.array(z.string()).optional() })), req.body);
+    const b = body(z.array(z.object({ lineId: z.string(), quantity: z.number().min(0), unitCost: z.number().int().optional(), serials: z.array(z.string()).optional(), lotNumber: z.string().nullish(), bestBefore: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish() })), req.body);
     return inv.receivePurchaseOrder(ctx, param(req, "id"), b, user(req).sub);
   });
 

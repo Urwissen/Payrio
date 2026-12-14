@@ -11,6 +11,7 @@ const BOOLEAN_COLUMNS = new Set([
   "active", "track_stock", "serial_tracking", "open_price", "available_online", "sold_out", "has_display",
   "training_mode", "reservable", "is_default", "requires_manager", "marketing_opt_in", "visible_pos",
   "visible_online", "published", "rush", "training", "certified", "available", "blocking",
+  "is_deposit", "track_lots", "age_verified",
 ]);
 
 /** Columns added after the first release: [table, column, definition]. */
@@ -32,6 +33,30 @@ const MIGRATION_COLUMNS: [string, string, string][] = [
   ["task_lists", "category", "TEXT NOT NULL DEFAULT 'general'"],
   ["task_runs", "time_entry_id", "TEXT"],
   ["task_runs", "deviations", "INTEGER NOT NULL DEFAULT 0"],
+  // youth protection: minimum age to buy the product (16 for beer/wine, 18 for spirits and tobacco)
+  ["products", "min_age", "INTEGER"],
+  // container deposit (Pfand): the deposit item added automatically with this product
+  ["products", "deposit_product_id", "TEXT"],
+  ["products", "is_deposit", "INTEGER NOT NULL DEFAULT 0"],
+  // lots and best-before dates
+  ["products", "track_lots", "INTEGER NOT NULL DEFAULT 0"],
+  // bar inventory by weight: a full and an empty bottle in grams; one stock unit = one bottle
+  ["products", "full_weight_g", "REAL"],
+  ["products", "empty_weight_g", "REAL"],
+  // sales commission in percent of the net line total (overrides the category rate)
+  ["products", "commission_percent", "REAL"],
+  ["categories", "commission_percent", "REAL"],
+  // item, deposit (Pfand), deposit_return (Leergut)
+  ["order_lines", "line_kind", "TEXT NOT NULL DEFAULT 'item'"],
+  ["order_lines", "parent_line_id", "TEXT"],
+  ["order_lines", "age_verified", "INTEGER NOT NULL DEFAULT 0"],
+  // bar tab: name and limit while the card is pre-authorised
+  ["orders", "tab_limit", "INTEGER"],
+  ["employees", "personnel_number", "TEXT"],
+  ["employees", "commission_percent", "REAL NOT NULL DEFAULT 0"],
+  ["customers", "group_id", "TEXT"],
+  ["customers", "buyer_reference", "TEXT"],
+  ["customers", "invoice_email", "TEXT"],
 ];
 
 export type Row = Record<string, unknown>;
@@ -51,6 +76,7 @@ export class Db {
     this.raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.raw.exec(readFileSync(join(here, "schema.sql"), "utf8"));
     this.raw.exec(readFileSync(join(here, "schema-planning.sql"), "utf8"));
+    this.raw.exec(readFileSync(join(here, "schema-business.sql"), "utf8"));
     this.migrate();
   }
 

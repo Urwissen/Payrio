@@ -20,3 +20,6 @@ export * from "./forecast.js";
 export * from "./staffing.js";
 export * from "./menu.js";
 export * from "./quality.js";
+export * from "./einvoice.js";
+export * from "./payroll.js";
+export * from "./bar.js";

@@ -151,7 +151,8 @@ export function dsfinvkExport(ctx: Ctx, from: string, to: string, registerId?: s
           .map((l, i) => {
             const product = l.product_id ? db.byId<{ sku: string; barcode: string; category_id: string; kind: string }>("products", l.product_id) : undefined;
             const cat = product?.category_id ? db.byId<{ name: string }>("categories", product.category_id) : undefined;
-            const gvTyp: GvTyp = product?.kind === "gift_card" ? "MehrzweckgutscheinKauf" : "Umsatz";
+            const kind = (l as { line_kind?: string }).line_kind;
+            const gvTyp: GvTyp = product?.kind === "gift_card" ? "MehrzweckgutscheinKauf" : kind === "deposit" ? "Pfand" : kind === "deposit_return" ? "PfandRueckzahlung" : "Umsatz";
             return {
               lineNo: i + 1, text: l.name, gvTyp, inHouse: order?.type === "dine_in", voided: false,
               articleNo: product?.sku ?? undefined, gtin: product?.barcode ?? undefined, groupId: product?.category_id ?? undefined, groupName: cat?.name,
