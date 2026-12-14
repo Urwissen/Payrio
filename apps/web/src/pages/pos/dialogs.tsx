@@ -25,6 +25,7 @@ export interface DraftLine {
   serialNumber?: string | null;
   giftCardCode?: string | null;
   hold?: boolean;
+  ageVerified?: boolean;
 }
 
 /** Item options: variants, modifiers, open price, serial number, note, seat, course. */

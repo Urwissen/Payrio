@@ -143,7 +143,7 @@ export function autoReorder(ctx: Ctx, locationId: string, employeeId?: string) {
 export function getPurchaseOrder(ctx: Ctx, id: string) {
   const po = ctx.db.get<Record<string, unknown>>("SELECT po.*, s.name AS supplier_name, l.name AS location_name FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id JOIN locations l ON l.id = po.location_id WHERE po.id = ?", id);
   if (!po) throw notFound("purchase order");
-  const lines = ctx.db.all<{ quantity: number; unit_cost: number }>("SELECT pol.*, p.name, p.sku, p.barcode, p.serial_tracking FROM purchase_order_lines pol JOIN products p ON p.id = pol.product_id WHERE pol.purchase_order_id = ?", id);
+  const lines = ctx.db.all<{ quantity: number; unit_cost: number }>("SELECT pol.*, p.name, p.sku, p.barcode, p.serial_tracking, p.track_lots, p.shelf_life_days FROM purchase_order_lines pol JOIN products p ON p.id = pol.product_id WHERE pol.purchase_order_id = ?", id);
   return { ...po, lines, total: lines.reduce((a, l) => a + Math.round(l.quantity * l.unit_cost), 0) };
 }
 
@@ -266,7 +266,7 @@ export function getCount(ctx: Ctx, id: string) {
   const c = ctx.db.byId<Record<string, unknown>>("stock_counts", id);
   if (!c) throw notFound("stock count");
   const lines = ctx.db.all<{ product_id: string; expected: number; counted: number | null; avg_cost: number }>(
-    "SELECT scl.*, p.name, p.sku, p.barcode, p.unit, COALESCE(il.avg_cost, p.cost) AS avg_cost FROM stock_count_lines scl JOIN products p ON p.id = scl.product_id LEFT JOIN inventory_levels il ON il.product_id = p.id AND il.location_id = ? WHERE scl.count_id = ? ORDER BY p.name",
+    "SELECT scl.*, p.name, p.sku, p.barcode, p.unit, p.full_weight_g, p.empty_weight_g, COALESCE(il.avg_cost, p.cost) AS avg_cost FROM stock_count_lines scl JOIN products p ON p.id = scl.product_id LEFT JOIN inventory_levels il ON il.product_id = p.id AND il.location_id = ? WHERE scl.count_id = ? ORDER BY p.name",
     c.location_id,
     id,
   );

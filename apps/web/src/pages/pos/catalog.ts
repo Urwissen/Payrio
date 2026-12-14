@@ -22,6 +22,9 @@ export interface Product {
   default_course: number | null;
   on_hand: number | null;
   attributes: Record<string, string>;
+  min_age?: number | null;
+  is_deposit?: boolean;
+  deposit_product_id?: string | null;
 }
 export interface Category {
   id: string;

@@ -159,7 +159,7 @@ function NewPurchaseOrder({ onClose, onCreated }: { onClose: () => void; onCreat
 
 function PurchaseOrderDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: po, reload } = useApi<any>(`/api/purchase-orders/${id}`);
-  const [receive, setReceive] = useState<Record<string, { quantity: number; serials: string }>>({});
+  const [receive, setReceive] = useState<Record<string, { quantity: number; serials: string; lotNumber?: string; bestBefore?: string }>>({});
   const { notify, fail } = useToast();
   if (!po) return null;
   const act = (path: string, body?: unknown) => api.post(`/api/purchase-orders/${id}/${path}`, body).then(() => { notify(t("Saved")); void reload(); }).catch(fail);
@@ -187,6 +187,12 @@ function PurchaseOrderDialog({ id, onClose }: { id: string; onClose: () => void 
                 <td>
                   <input type="number" step="any" style={{ width: 80 }} value={receive[l.id]?.quantity ?? ""} placeholder={String(l.quantity - l.received_quantity)} onChange={(e) => setReceive({ ...receive, [l.id]: { quantity: Number(e.target.value), serials: receive[l.id]?.serials ?? "" } })} />
                   {l.serial_tracking && <textarea placeholder={t("Serial numbers, one per line")} rows={2} value={receive[l.id]?.serials ?? ""} onChange={(e) => setReceive({ ...receive, [l.id]: { quantity: receive[l.id]?.quantity ?? 0, serials: e.target.value } })} />}
+                  {l.track_lots && (
+                    <div className="row" style={{ marginTop: 4 }}>
+                      <input placeholder={t("Lot no.")} style={{ width: 100 }} value={receive[l.id]?.lotNumber ?? ""} onChange={(e) => setReceive({ ...receive, [l.id]: { ...(receive[l.id] ?? { quantity: 0, serials: "" }), lotNumber: e.target.value } })} />
+                      <input type="date" title={t("Best before")} value={receive[l.id]?.bestBefore ?? ""} onChange={(e) => setReceive({ ...receive, [l.id]: { ...(receive[l.id] ?? { quantity: 0, serials: "" }), bestBefore: e.target.value } })} />
+                    </div>
+                  )}
                 </td>
               )}
             </tr>
@@ -197,7 +203,7 @@ function PurchaseOrderDialog({ id, onClose }: { id: string; onClose: () => void 
       {receivable && (
         <div className="row">
           <button className="btn" onClick={() => setReceive(Object.fromEntries(po.lines.map((l: any) => [l.id, { quantity: l.quantity - l.received_quantity, serials: "" }])))}>{t("Everything received")}</button>
-          <button className="btn primary" onClick={() => act("receive", Object.entries(receive).map(([lineId, r]) => ({ lineId, quantity: r.quantity, serials: r.serials ? r.serials.split("\n").map((s) => s.trim()).filter(Boolean) : undefined })))}>{t("Book goods receipt")}</button>
+          <button className="btn primary" onClick={() => act("receive", Object.entries(receive).map(([lineId, r]) => ({ lineId, quantity: r.quantity, serials: r.serials ? r.serials.split("\n").map((s) => s.trim()).filter(Boolean) : undefined, lotNumber: r.lotNumber || null, bestBefore: r.bestBefore || null })))}>{t("Book goods receipt")}</button>
         </div>
       )}
     </Modal>
@@ -266,11 +272,14 @@ export function StockCounts() {
 function CountDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: c, setData } = useApi<any>(`/api/stock-counts/${id}`);
   const [scan, setScan] = useState("");
+  const [weigh, setWeigh] = useState<any>(null);
   const { fail, notify } = useToast();
   if (!c) return null;
   const record = (productId: string, counted: number, mode: "set" | "add" = "set") => api.post(`/api/stock-counts/${id}/entries`, [{ productId, counted, mode }]).then(setData).catch(fail);
   const open = c.status === "open";
   return (
+    <>
+    {weigh && <WeighDialog line={weigh} onClose={() => setWeigh(null)} onSave={(fullBottles, weightsGrams) => api.post(`/api/stock-counts/${id}/weights`, [{ productId: weigh.product_id, fullBottles, weightsGrams }]).then((r) => { setData(r); setWeigh(null); }).catch(fail)} />}
     <Modal title={c.name} onClose={onClose} wide footer={open && <button className="btn primary" onClick={() => api.post(`/api/stock-counts/${id}/complete`).then(() => { notify(t("Count completed, differences booked")); onClose(); }).catch(fail)}>{t("Complete and book differences")}</button>}>
       {open && (
         <input
@@ -295,7 +304,10 @@ function CountDialog({ id, onClose }: { id: string; onClose: () => void }) {
             <tr key={l.id}>
               <td>{l.name}<div className="small muted">{l.sku ?? l.barcode}</div></td>
               <td className="right">{l.expected}</td>
-              <td className="right">{open ? <input type="number" step="any" style={{ width: 90 }} defaultValue={l.counted ?? ""} onBlur={(e) => e.target.value !== "" && record(l.product_id, Number(e.target.value))} /> : l.counted}</td>
+              <td className="right">
+                {open ? <input type="number" step="any" style={{ width: 90 }} defaultValue={l.counted ?? ""} key={l.counted ?? "x"} onBlur={(e) => e.target.value !== "" && record(l.product_id, Number(e.target.value))} /> : l.counted}
+                {open && l.full_weight_g && <button className="btn ghost" title={t("Count by weight")} onClick={() => setWeigh(l)}>⚖</button>}
+              </td>
               <td className={`right ${l.counted != null && l.counted !== l.expected ? "error" : ""}`}>{l.counted != null ? (l.counted - l.expected).toFixed(2) : ""}</td>
             </tr>
           ))}
@@ -303,6 +315,7 @@ function CountDialog({ id, onClose }: { id: string; onClose: () => void }) {
       </table>
       <p className="right">{t("Variance value")}: <strong>{money(c.variance.totalValue)}</strong></p>
     </Modal>
+    </>
   );
 }
 
@@ -342,5 +355,31 @@ export function Serials() {
         </table>
       </div>
     </div>
+  );
+}
+
+/** Bar count: closed bottles plus the weight of each open bottle (scale in grams). */
+function WeighDialog({ line, onSave, onClose }: { line: any; onSave: (fullBottles: number, weights: number[]) => void; onClose: () => void }) {
+  const [full, setFull] = useState(0);
+  const [weights, setWeights] = useState<string[]>([""]);
+  const parsed = weights.map((w) => Number(w.replace(",", "."))).filter((w) => w > 0);
+  const share = (w: number) => Math.min(1, Math.max(0, (w - line.empty_weight_g) / (line.full_weight_g - line.empty_weight_g)));
+  const total = full + parsed.reduce((s, w) => s + share(w), 0);
+  return (
+    <Modal title={`⚖ ${line.name}`} onClose={onClose} footer={<button className="btn primary" onClick={() => onSave(full, parsed)}>{t("Save")} · {total.toFixed(2)}</button>}>
+      <p className="small muted">{t("Full bottle {full} g, empty bottle {empty} g", { full: line.full_weight_g, empty: line.empty_weight_g })}</p>
+      <Field label={t("Closed bottles")}><input type="number" inputMode="numeric" value={full} onChange={(e) => setFull(Number(e.target.value) || 0)} /></Field>
+      <Field label={t("Open bottles: weight in grams")}>
+        <div className="stack">
+          {weights.map((w, i) => (
+            <div key={i} className="row">
+              <input inputMode="decimal" value={w} autoFocus={i === weights.length - 1} onChange={(e) => setWeights(weights.map((x, k) => (k === i ? e.target.value : x)))} onKeyDown={(e) => e.key === "Enter" && setWeights([...weights, ""])} />
+              <span className="small muted">{Number(w) > 0 ? `${Math.round(share(Number(w.replace(",", "."))) * 100)} %` : ""}</span>
+            </div>
+          ))}
+          <button className="btn" onClick={() => setWeights([...weights, ""])}>+ {t("Bottle")}</button>
+        </div>
+      </Field>
+    </Modal>
   );
 }

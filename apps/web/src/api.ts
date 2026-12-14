@@ -169,3 +169,16 @@ export function download(path: string, filename: string) {
     URL.revokeObjectURL(a.href);
   });
 }
+
+/** Opens an authenticated HTML page (printable invoice) in a new tab. */
+export async function openHtml(path: string) {
+  const win = window.open("", "_blank");
+  const res = await raw("GET", path);
+  if (!res.ok) {
+    win?.close();
+    throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? res.statusText);
+  }
+  const url = URL.createObjectURL(new Blob([await res.text()], { type: "text/html" }));
+  if (win) win.location.href = url;
+  else window.location.href = url;
+}
