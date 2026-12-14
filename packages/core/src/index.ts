@@ -14,3 +14,7 @@ export * from "./fiscal/tse.js";
 export * from "./fiscal/dsfinvk.js";
 export * from "./labels.js";
 export * from "./xlsx.js";
+export * from "./forecast.js";
+export * from "./staffing.js";
+export * from "./menu.js";
+export * from "./quality.js";

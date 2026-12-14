@@ -361,10 +361,17 @@ describe("reservations, QR and online ordering", () => {
 
 describe("time clock", () => {
   it("clocks in, takes a break and clocks out", async () => {
-    ok(await call("POST", "/api/timeclock", tokens.server, { action: "in" }));
+    const clockIn = ok(await call("POST", "/api/timeclock", tokens.server, { action: "in" }));
+    expect(clockIn.checklists.length).toBe(1); // check-in checklist started
     expect((await call("POST", "/api/timeclock", tokens.server, { action: "in" })).status).toBe(409);
     ok(await call("POST", "/api/timeclock", tokens.server, { action: "break_start" }));
     ok(await call("POST", "/api/timeclock", tokens.server, { action: "break_end" }));
+    // check-out is blocked until the check-out checklist is done
+    const blocked = await call("POST", "/api/timeclock", tokens.server, { action: "out" });
+    expect(blocked.status).toBe(409);
+    const runId = blocked.body.details.checklists[0].runId;
+    const run = ok(await call("GET", `/api/task-runs/${runId}`, tokens.server));
+    for (const it of run.items) ok(await call("POST", `/api/task-runs/${runId}/items/${it.id}`, tokens.server, { proof: it.proof === "none" ? null : "SS" }));
     const out = ok(await call("POST", "/api/timeclock", tokens.server, { action: "out", declaredTips: 1200 }));
     expect(out.clock_out).toBeTruthy();
     const sheet = ok(await call("GET", "/api/timeclock/sheet", tokens.manager));
