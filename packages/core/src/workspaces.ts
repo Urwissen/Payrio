@@ -48,6 +48,9 @@ export interface Workspace {
 const HOME: WorkspaceLink = { to: "/home", icon: "🏠", label: "Home" };
 const TEAM: WorkspaceLink = { to: "/team", icon: "📱", label: "My shifts", hint: "Check in, breaks, swaps, leave" };
 const CHECKLISTS: WorkspaceLink = { to: "/pos/tasks", icon: "☑️", label: "Checklists", hint: "Opening, closing, hygiene" };
+const RECEIVING: WorkspaceLink = { to: "/admin/receiving", icon: "📥", label: "Goods receiving", hint: "Scan, check and book deliveries", perms: ["goods.receive", "purchasing.manage", "inventory.manage"] };
+const CHECKS: WorkspaceLink = { to: "/admin/checks", icon: "🔍", label: "Control checks", hint: "Spot checks, four-eyes principle", perms: ["goods.receive", "inventory.manage", "loss.view", "employees.manage"] };
+const LOSS: WorkspaceLink = { to: "/admin/loss-prevention", icon: "🛡️", label: "Loss prevention", hint: "Risk, alerts, cash, bar", perms: ["loss.view", "employees.manage"] };
 const REGISTER: WorkspaceLink = { to: "/pos/more", icon: "💶", label: "Register & cash", hint: "Cash in/out, X and Z report", perms: ["pos.cash_management", "pos.close_day"] };
 
 export const WORKSPACES: Record<ProfileId, Workspace> = {
@@ -64,6 +67,7 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
       { to: "/admin/forecast", icon: "🔮", label: "Forecast & staffing", hint: "Next 14 days", perms: ["reports.view"] },
       { to: "/admin/planner", icon: "🗓️", label: "Staff planner", hint: "Shifts and labour cost", perms: ["timeclock.manage"] },
       { to: "/admin/food-cost", icon: "🥩", label: "Food cost & recipes", perms: ["reports.view"] },
+      LOSS,
       { to: "/admin/purchase-orders", icon: "🚚", label: "Purchase orders", perms: ["purchasing.manage"] },
       { to: "/admin/reports", icon: "📊", label: "Reports", perms: ["reports.view"] },
       { to: "/admin/employees", icon: "👥", label: "Employees", perms: ["employees.manage"] },
@@ -91,6 +95,9 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
       { to: "/admin/haccp", icon: "🌡️", label: "HACCP log", perms: ["reports.view"] },
       { to: "/admin/reorder", icon: "🔁", label: "Automatic reorder", perms: ["purchasing.manage"] },
       { to: "/admin/waste", icon: "🗑️", label: "Waste & shrinkage", perms: ["inventory.manage"] },
+      LOSS,
+      CHECKS,
+      RECEIVING,
       REGISTER,
       { to: "/admin", icon: "📈", label: "Dashboard", perms: ["reports.view"] },
     ],
@@ -129,6 +136,7 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
       { to: "/kds", icon: "📺", label: "Bar display", perms: ["kitchen.view"] },
       CHECKLISTS,
       REGISTER,
+      RECEIVING,
       TEAM,
     ],
     tabs: [{ to: "/pos/quick", icon: "⚡", label: "Quick sale", perms: ["pos.sell"] }, { to: "/pos/orders", icon: "🧾", label: "Orders", perms: ["pos.sell"] }, { to: "/pos/more", icon: "💶", label: "Register", perms: ["pos.cash_management"] }, { to: "/team", icon: "📱", label: "Team" }],
@@ -145,6 +153,8 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
       { to: "/kds", icon: "📺", label: "Kitchen display", hint: "Open tickets", perms: ["kitchen.view"] },
       { to: "/prep", icon: "🔪", label: "Prep list", hint: "What to prepare today" },
       CHECKLISTS,
+      RECEIVING,
+      CHECKS,
       TEAM,
     ],
     tabs: [{ to: "/kds", icon: "📺", label: "Tickets", perms: ["kitchen.view"] }, { to: "/prep", icon: "🔪", label: "Prep" }, { to: "/pos/tasks", icon: "☑️", label: "Checklists" }, { to: "/team", icon: "📱", label: "Team" }],
@@ -177,8 +187,11 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
     start: "/home",
     kpis: false,
     tiles: [
+      RECEIVING,
       { to: "/admin/stock", icon: "📦", label: "Stock", hint: "Levels, low stock, movements", perms: ["inventory.manage"] },
       { to: "/admin/purchase-orders", icon: "🚚", label: "Purchase orders", hint: "Order and book goods receipt", perms: ["purchasing.manage"] },
+      CHECKS,
+      { to: "/admin/supplier-claims", icon: "📮", label: "Supplier claims", hint: "Missing, damaged, credit notes", perms: ["purchasing.manage", "goods.receive"] },
       { to: "/admin/reorder", icon: "🔁", label: "Automatic reorder", perms: ["purchasing.manage"] },
       { to: "/admin/stock-counts", icon: "🔢", label: "Stock counts", perms: ["inventory.manage"] },
       { to: "/admin/document-imports", icon: "📄", label: "Invoice & delivery note import", perms: ["purchasing.manage"] },
@@ -189,7 +202,7 @@ export const WORKSPACES: Record<ProfileId, Workspace> = {
       { to: "/admin/waybills", icon: "🇬🇪", label: "Waybills (RS.ge)", perms: ["inventory.manage"] },
       TEAM,
     ],
-    tabs: [HOME, { to: "/admin/stock", icon: "📦", label: "Stock", perms: ["inventory.manage"] }, { to: "/admin/purchase-orders", icon: "🚚", label: "Orders", perms: ["purchasing.manage"] }, { to: "/admin/stock-counts", icon: "🔢", label: "Counts", perms: ["inventory.manage"] }],
+    tabs: [HOME, { to: "/admin/receiving", icon: "📥", label: "Goods in", perms: ["goods.receive", "purchasing.manage", "inventory.manage"] }, { to: "/admin/stock", icon: "📦", label: "Stock", perms: ["inventory.manage"] }, { to: "/admin/stock-counts", icon: "🔢", label: "Counts", perms: ["inventory.manage"] }],
     navGroups: ["Inventory", "Cost control"],
   },
   accountant: {

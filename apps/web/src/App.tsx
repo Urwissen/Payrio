@@ -35,6 +35,12 @@ import { Absences, HaccpLog, LiveLabour, StaffPlanner, TeamQuality } from "./pag
 import { TeamApp } from "./pages/team/TeamApp";
 import { Kiosk } from "./pages/Kiosk";
 import { RoleHome } from "./pages/RoleHome";
+import { ReceiptFlow, Receiving, SupplierClaims } from "./pages/receiving/Receiving";
+import { LossPrevention } from "./pages/control/LossPrevention";
+import { CheckPage, MyChecks } from "./pages/control/Checks";
+
+const RECEIVE = ["goods.receive", "purchasing.manage", "inventory.manage"];
+const CHECKS = ["goods.receive", "inventory.manage", "purchasing.manage", "loss.view", "employees.manage"];
 
 /**
  * Redirects to the login when nobody is signed in, and hides pages the employee may not open.
@@ -172,6 +178,12 @@ export function App() {
           <Route path="fiscal" element={<Protected perm="fiscal.manage"><Fiscal /></Protected>} />
           <Route path="settings" element={<Protected perm="settings.manage"><Settings /></Protected>} />
           <Route path="audit" element={<Protected perm="settings.manage"><AuditLog /></Protected>} />
+          <Route path="receiving" element={<Protected anyPerm={RECEIVE}><Receiving /></Protected>} />
+          <Route path="receiving/:id" element={<Protected anyPerm={RECEIVE}><ReceiptFlow /></Protected>} />
+          <Route path="supplier-claims" element={<Protected anyPerm={["purchasing.manage", "goods.receive"]}><SupplierClaims /></Protected>} />
+          <Route path="loss-prevention" element={<Protected anyPerm={["loss.view", "employees.manage"]}><LossPrevention /></Protected>} />
+          <Route path="checks" element={<Protected anyPerm={CHECKS}><MyChecks /></Protected>} />
+          <Route path="checks/:id" element={<Protected anyPerm={CHECKS}><CheckPage /></Protected>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

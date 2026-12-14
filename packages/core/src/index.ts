@@ -25,3 +25,4 @@ export * from "./payroll.js";
 export * from "./bar.js";
 export * from "./i18n.js";
 export * from "./workspaces.js";
+export * from "./losscontrol.js";

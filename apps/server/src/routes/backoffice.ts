@@ -10,6 +10,7 @@ import * as timeclock from "../services/timeclock.js";
 import * as reports from "../services/reports.js";
 import * as closing from "../services/closing.js";
 import { audit } from "../services/audit.js";
+import { seesExpectedCash } from "../services/losscontrol.js";
 import { SoftwareTse } from "../fiscal/software-tse.js";
 import { body, param, query, range, user } from "./util.js";
 
@@ -339,7 +340,11 @@ export function registerBackofficeRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = body(z.object({ type: z.enum(["opening", "deposit", "withdrawal", "tip_payout", "transit", "private_withdrawal", "private_deposit"]), amount: z.number().int().positive(), reason: z.string().optional() }), req.body);
     return closing.addCashMovement(ctx, param(req, "id"), b.type, b.amount, b.reason, user(req).sub);
   });
-  app.get("/api/registers/:id/x-report", perm("pos.cash_management"), async (req) => closing.shiftReport(ctx, param(req, "id")));
+  app.get("/api/registers/:id/x-report", perm("pos.cash_management"), async (req) => {
+    const report = closing.shiftReport(ctx, param(req, "id"));
+    // blind cash counts: staff do not see what the drawer should contain
+    return seesExpectedCash(ctx, user(req).perms) ? report : { ...report, expectedCash: null, blind: true };
+  });
   app.post("/api/registers/:id/close", perm("pos.close_day"), async (req) => {
     const b = body(z.object({ countedCash: z.number().int().min(0), cashCount: z.record(z.string(), z.number()).optional() }), req.body);
     return closing.closeRegister(ctx, param(req, "id"), b.countedCash, user(req).sub, b.cashCount);
